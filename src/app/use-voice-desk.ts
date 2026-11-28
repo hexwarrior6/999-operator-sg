@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { authorizeLiveCall, getMicrophone, openLiveCall, prepareLiveMicrophone, voiceEndpoint, voiceRequest, type Speaker } from '../ai/live-call';
+import { authorizeLiveCall, getMicrophone, openLiveCall, prepareLiveMicrophone, voiceEndpoint, voiceRequest, type CallLine } from '../ai/live-call';
 import { liftReceiver, ringPhone } from '../ai/phone-audio';
 import { callRadioAgent } from '../ai/radio-agent';
 import type { RadioContext, RadioOrder } from '../game/radio-orders';
 
-type Transcript = { speaker: Speaker; text: string };
 type LiveLink = { id: string; close(): void; ask(text: string): boolean; allowInterrupt(): void };
 type Recording = { stop(): void; cancel(): void };
 type VoiceOptions = {
   running: boolean;
   activeCallId?: string;
   waitingCallId?: string;
+  onRadioFocus(): void;
   onOperator(text: string, incidentId?: string): string | undefined;
   getRadioContext(incidentId?: string, unitId?: string): RadioContext;
   onRadioOrder(order: RadioOrder, text: string): { ok: boolean; message: string; afterReply?: () => void };
@@ -29,7 +29,7 @@ export function useVoiceDesk(options: VoiceOptions) {
   const [radioNotice, setRadioNotice] = useState('');
   const [radioSpoken, setRadioSpoken] = useState('');
   const [deskAudioReady, setDeskAudioReady] = useState(false);
-  const [transcripts, setTranscripts] = useState<Record<string, Transcript[]>>({});
+  const [transcripts, setTranscripts] = useState<Record<string, CallLine[]>>({});
   const [callerDraft, setCallerDraft] = useState('');
   const [callerSpeaking, setCallerSpeaking] = useState(false);
   const [interruptAllowed, setInterruptAllowed] = useState(false);
@@ -132,11 +132,8 @@ export function useVoiceDesk(options: VoiceOptions) {
   }
 
   function connect(incidentId: string, resuming: boolean, knownFacts: readonly string[] = []) {
-    if (availability !== 'available' || link.current?.id === incidentId) return;
+    if (availability !== 'available' || link.current?.id === incidentId || command.current) return;
     disconnect();
-    command.current?.cancel();
-    command.current = undefined;
-    setCapture('idle');
     setNotice('');
 
     try {
@@ -189,7 +186,7 @@ export function useVoiceDesk(options: VoiceOptions) {
         learn: factId => {
           if (link.current === live && latest.current.activeCallId === incidentId) latest.current.onFact(incidentId, factId);
         },
-      }, authorization, knownFacts, transcripts[incidentId]?.filter(line => line.speaker === 'caller').map(line => line.text));
+      }, authorization, knownFacts, transcripts[incidentId]);
       live.close = () => {
         socket.close();
         fallback.abort();
@@ -208,7 +205,8 @@ export function useVoiceDesk(options: VoiceOptions) {
       command.current?.stop();
       return;
     }
-    if (!running || command.current || connection === 'connecting' || callerSpeaking) return;
+    if (!running || command.current) return;
+    latest.current.onRadioFocus();
     const abort = new AbortController();
     let recorder: MediaRecorder | undefined;
     let stream: MediaStream | undefined;
@@ -310,5 +308,6 @@ export function useVoiceDesk(options: VoiceOptions) {
   return {
     availability, connection, capture, notice, radioNotice, radioSpoken, transcripts, callerDraft, callerSpeaking, interruptAllowed,
     allowInterrupt, ask, connect, disconnect, enableDeskAudio, reset, toggleCommand,
+    isUsingRadio: () => Boolean(command.current),
   };
 }

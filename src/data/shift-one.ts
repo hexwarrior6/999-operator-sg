@@ -13,7 +13,7 @@ export type ShiftScenario = Scenario & {
   radioLocation: string;
   searchArea: { label: string; position: Position };
   questions: Question[];
-  delivery: { voiceId: string; direction: string };
+  delivery: { voiceId: string; openingCue: string; direction: string; cues: string };
 };
 
 export const scenarios: ShiftScenario[] = [
@@ -22,8 +22,12 @@ export const scenarios: ShiftScenario[] = [
     radioLocation: 'Maple Court east lobby',
     location: { label: 'Toa Payoh · Maple Court', position: positionAt(103.8505, 1.3349) },
     searchArea: { label: 'Around Toa Payoh', position: positionAt(103.8472, 1.3395) },
-    caller: { name: 'Nur Aina', personality: 'Worried neighbour', opening: 'There’s smoke coming out into the corridor. I’m on the phone from downstairs.' },
-    delivery: { voiceId: 'cgSgspJ2msm6clMCkdW9', direction: 'Sound frightened and slightly out of breath. Use clipped phrases at first. Sound uncertain about the address, then read visible signs as the operator narrows it down.' },
+    caller: { name: 'Nur Aina', personality: 'Frightened neighbour trying to think clearly', opening: 'Hello? There’s smoke in the corridor. I’m downstairs, I— I don’t know what to do.' },
+    delivery: {
+      voiceId: 'cgSgspJ2msm6clMCkdW9', openingCue: 'out of breath',
+      direction: 'Start pitched up, breath coming in short bursts. Let a frightening detail spill out quickly. Pause and almost restart when looking for a sign. Give its exact words more slowly, then tense up again if asked about the neighbour’s breathing. Once a crew is actually on the way, let out a breath and settle slightly.',
+      cues: 'Use [anxious] on an urgent detail, [slow] just before a sign, or [sighs] when help is actually on the way.',
+    },
     facts: [
       { id: 'area', text: 'Somewhere near a sheltered drop-off in Toa Payoh.', essential: false },
       { id: 'landmark', text: 'The sign reads Maple Court.', essential: false },
@@ -45,8 +49,12 @@ export const scenarios: ShiftScenario[] = [
     radioLocation: 'East Junction concourse, by the fare gates',
     location: { label: 'Tampines · East Junction concourse', position: positionAt(103.9452, 1.3531) },
     searchArea: { label: 'Around Tampines', position: positionAt(103.9394, 1.3589) },
-    caller: { name: 'Dev Shah', personality: 'Commuter helping a stranger', opening: 'Someone’s on the floor by the station exit. I’ve just got here.' },
-    delivery: { voiceId: 'cjVigY5qzO86Huf0OWal', direction: 'Sound focused but unfamiliar with this station. Give observations in short, precise phrases, with quiet urgency when describing the passenger.' },
+    caller: { name: 'Dev Shah', personality: 'Commuter trying to stay composed while helping a stranger', opening: 'There’s someone on the floor by the station exit. Hang on… I’ve only just got here.' },
+    delivery: {
+      voiceId: 'cjVigY5qzO86Huf0OWal', openingCue: 'quietly concerned',
+      direction: 'Keep your voice low and close to the phone, trying not to alarm the passenger. Pause briefly while checking what you can see. Let the pace and pitch lift when discussing their condition, then steady yourself when giving directions.',
+      cues: 'Use [quietly] when speaking beside the passenger or [slow] when reading signs. Avoid frantic breathing or panic.',
+    },
     facts: [
       { id: 'area', text: 'Near a station exit in Tampines.', essential: false },
       { id: 'landmark', text: 'The station sign says East Junction.', essential: false },
@@ -70,8 +78,12 @@ export const scenarios: ShiftScenario[] = [
     radioLocation: 'Lantern Market west entrance',
     location: { label: 'Jurong East · Lantern Market', position: positionAt(103.7428, 1.3331) },
     searchArea: { label: 'Around Jurong East', position: positionAt(103.7480, 1.3384) },
-    caller: { name: 'Mei Tan', personality: 'Market supervisor', opening: 'An argument has stopped service in part of the food hall. The crowd is getting bigger.' },
-    delivery: { voiceId: 'Xb7hH8MSUJpSbSDYk0k2', direction: 'Sound firm and a little frustrated, as if trying to keep the crowd under control. Stress the entrance and say clearly when an injury is unconfirmed.' },
+    caller: { name: 'Mei Tan', personality: 'Market supervisor exaggerating a disturbance to get a faster police response', opening: 'There’s practically a riot in my food hall. You are going to send someone, right?' },
+    delivery: {
+      voiceId: 'Xb7hH8MSUJpSbSDYk0k2', openingCue: 'dry and impatient',
+      direction: 'Sound superior and irritated, with dry emphasis on “practically” and “right.” Start as though your time is more important. If pressed for specifics, hesitate, then admit in a flatter, less certain voice that it is two people arguing. Your opening exaggerates the incident. Never invent violence, weapons or injuries.',
+      cues: 'Use [sarcastic] when dismissing a question, [sighs] if made to repeat an address, or speak plainly when correcting the exaggeration.',
+    },
     facts: [
       { id: 'area', text: 'A food hall near the shops in Jurong East.', essential: false },
       { id: 'landmark', text: 'The market sign says Lantern Market.', essential: false },

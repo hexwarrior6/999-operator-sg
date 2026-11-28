@@ -43,6 +43,7 @@ export function authorizeLiveCall(incidentId: string, resuming: boolean, signal:
 }
 
 export type Speaker = 'operator' | 'caller';
+export type CallLine = { speaker: Speaker; text: string };
 type CallCallbacks = {
   connected(): void;
   transcript(speaker: Speaker, text: string): void;
@@ -67,7 +68,7 @@ export function openLiveCall(
   context: AudioContext, incidentId: string, resuming: boolean, events: CallCallbacks,
   preauthorized?: Promise<CallConfig>,
   knownFacts: readonly string[] = [],
-  priorCallerSpeech: readonly string[] = [],
+  priorTranscript: readonly CallLine[] = [],
 ) {
   const abort = new AbortController();
   const playback = new Set<AudioBufferSourceNode>();
@@ -152,18 +153,27 @@ export function openLiveCall(
       const disclosed = new Set(knownFacts.filter(id => info.factIds.includes(id)));
       const scenario = scenarios.find(item => item.id === incidentId);
       const heard = new Set<string>();
-      for (const text of priorCallerSpeech) {
-        if (scenario) for (const id of heardLocation(scenario, text)) heard.add(id);
+      for (const line of priorTranscript) {
+        if (scenario && line.speaker === 'caller') {
+          for (const id of heardLocation(scenario, line.text)) heard.add(id);
+        }
       }
       const disclosedContext = disclosed.size
         ? `\nThe caller already disclosed these facts earlier in this call: ${[...disclosed].join(', ')}.`
         : '';
+      const recent = resuming && priorTranscript.length > 0
+        ? '\nRecent conversation before hold, for context only: ' + JSON.stringify(priorTranscript.slice(-8).map(line => ({
+          speaker: line.speaker, text: line.text.slice(0, 250),
+        })))
+        : '';
+      let operatorHasSpoken = !resuming;
       let locationClueRecorded = false;
       let clickedQuestion: string | undefined;
       let lastQuestionAt = 0;
       const responsesThisTurn = new Set<string>();
       const responseIdsThisTurn = new Set<string>();
       const startOperatorTurn = (text: string) => {
+        operatorHasSpoken = true;
         captions.next();
         draft = '';
         responseId = undefined;
@@ -194,17 +204,17 @@ export function openLiveCall(
       sendQuestion = text => {
         if (!worklet || connection.readyState !== WebSocket.OPEN || speaking || events.radioActive?.()
           || (clickedQuestion && Date.now() - lastQuestionAt < 4000)) return false;
-        send({ type: 'user_message', text });
         clickedQuestion = text;
         lastQuestionAt = Date.now();
         startOperatorTurn(text);
+        send({ type: 'user_message', text });
         return true;
       };
       connection.addEventListener('open', () => {
         send({
           type: 'conversation_initiation_client_data',
           conversation_config_override: {
-            agent: { first_message: info.firstMessage, prompt: { prompt: info.prompt + disclosedContext } },
+            agent: { first_message: info.firstMessage, prompt: { prompt: info.prompt + disclosedContext + recent } },
             ...(info.voiceId ? { tts: { voice_id: info.voiceId } } : {}),
           },
         });
@@ -236,12 +246,13 @@ export function openLiveCall(
             }
             case 'user_transcript': {
               const text = message.user_transcription_event?.user_transcript;
-              if (typeof text !== 'string' || text.trim() === clickedQuestion) break;
+              if (typeof text !== 'string' || !text.trim() || text.trim() === clickedQuestion) break;
               clickedQuestion = undefined;
               startOperatorTurn(text);
               break;
             }
             case 'agent_response': {
+              if (!operatorHasSpoken) break;
               const response = message.agent_response_event;
               clickedQuestion = undefined;
               const text = callerSpeech(response?.agent_response);
@@ -265,6 +276,7 @@ export function openLiveCall(
               break;
             }
             case 'agent_chat_response_part': {
+              if (!operatorHasSpoken) break;
               const part = message.text_response_part;
               if (typeof part?.response_id !== 'string') break;
               if (part.type === 'start') {
@@ -283,7 +295,7 @@ export function openLiveCall(
               if (typeof call?.tool_call_id !== 'string') break;
               const id = call.parameters?.fact_id;
               const prerequisite = typeof id === 'string' ? info.factPrerequisites?.[id] : undefined;
-              const accepted = call.tool_name === RECORD_FACT_TOOL && typeof id === 'string' && info.factIds.includes(id)
+              const accepted = operatorHasSpoken && call.tool_name === RECORD_FACT_TOOL && typeof id === 'string' && info.factIds.includes(id)
                 && (!prerequisite || disclosed.has(prerequisite))
                 && (!locationClueRecorded || !isLocationClue(id) || disclosed.has(id));
               if (accepted && !disclosed.has(id)) {
@@ -298,6 +310,7 @@ export function openLiveCall(
               break;
             }
             case 'audio': {
+              if (!operatorHasSpoken) break;
               const encoded = message.audio_event?.audio_base_64;
               if (typeof encoded !== 'string' || encoded.length > 1_000_000) break;
               const { samples, rate } = decodeOutput(encoded, outputFormat);

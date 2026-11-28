@@ -100,7 +100,8 @@ test('crew agent orders are checked against the current simulation before dispat
 });
 
 test('the server signs a scenario-scoped live connection and transcribes a recording through ElevenLabs', async t => {
-  const names = ['ELEVENLABS_API_KEY', 'ELEVENLABS_AGENT_ID'] as const;
+  const names = ['ELEVENLABS_API_KEY', 'ELEVENLABS_AGENT_ID', 'ELEVENLABS_RADIO_AGENT_ID',
+    'ELEVENLABS_CALLER_BRANCH_ID', 'ELEVENLABS_EXPRESSIVE_MODE'] as const;
   const original = names.map(name => process.env[name]);
   t.after(() => names.forEach((name, index) => {
     if (original[index] === undefined) delete process.env[name];
@@ -111,12 +112,16 @@ test('the server signs a scenario-scoped live connection and transcribes a recor
 
   process.env.ELEVENLABS_API_KEY = 'test-api-key';
   process.env.ELEVENLABS_AGENT_ID = 'test-agent';
+  process.env.ELEVENLABS_CALLER_BRANCH_ID = 'test-caller-branch';
+  process.env.ELEVENLABS_EXPRESSIVE_MODE = 'true';
   const providerCalls: string[] = [];
+  const signedBranches: (string | null)[] = [];
   t.mock.method(globalThis, 'fetch', async (input: URL, init: RequestInit) => {
     equal(new Headers(init.headers).get('xi-api-key'), 'test-api-key');
     providerCalls.push(input.pathname);
     if (input.pathname.endsWith('get-signed-url')) {
       equal(input.searchParams.get('agent_id'), 'test-agent');
+      signedBranches.push(input.searchParams.get('branch_id'));
       return Response.json({ signed_url: 'wss://api.elevenlabs.io/v1/convai/conversation?token=fake' });
     }
     const form = init.body as FormData;
@@ -135,6 +140,7 @@ test('the server signs a scenario-scoped live connection and transcribes a recor
   deepStrictEqual(info.factIds, ['area', 'landmark', 'location', 'smoke', 'breathing']);
   deepStrictEqual(info.factPrerequisites, { landmark: 'area', location: 'landmark' });
   ok(info.prompt.includes('record_fact'));
+  ok(info.firstMessage.startsWith('[out of breath] '));
   equal(JSON.stringify(info).includes('test-api-key'), false);
   equal(JSON.stringify(info).includes('requiredUnits'), false);
 
@@ -143,6 +149,7 @@ test('the server signs a scenario-scoped live connection and transcribes a recor
   }));
   equal(radio.status, 200);
   deepStrictEqual(await radio.json(), { signedUrl: 'wss://api.elevenlabs.io/v1/convai/conversation?token=fake' });
+  deepStrictEqual(signedBranches, ['test-caller-branch', null]);
 
   const form = new FormData();
   form.append('audio', new File(['test'], 'command.webm', { type: 'audio/webm' }));
@@ -184,6 +191,12 @@ test('caption previews grow word by word and commit only the complete line', t =
 test('only expressive agents are prompted to use audio tags', () => {
   equal(callerContext(scenarios[0], false).prompt.includes('[anxious]'), false);
   equal(callerContext(scenarios[0], false, true).prompt.includes('[anxious]'), true);
+  const openings = scenarios.map(scenario => callerContext(scenario, false, true).firstMessage);
+  ok(openings[0].startsWith('[out of breath]'));
+  ok(openings[1].startsWith('[quietly concerned]'));
+  ok(openings[2].startsWith('[dry and impatient]'));
+  equal(callerContext(scenarios[2], false).firstMessage.includes('['), false);
+  equal(callerContext(scenarios[0], true, true).firstMessage, '');
 });
 
 test('live socket streams microphone frames and accepts only the current callerâ€™s fact tool', async t => {
@@ -374,6 +387,36 @@ test('live socket streams microphone frames and accepts only the current callerâ
       deepStrictEqual(voiceCommand(shift, 'M-08, respond to Point B.'), { command: { type: 'dispatch', id: 'M-102', unitId: 'M-08' } });
     } finally {
       medical.close();
+    }
+  });
+
+  await t.test('a resumed call suppresses unsolicited audio and resumes from prior dialogue', async () => {
+    const resumedSpeech: string[] = [];
+    const resumedSpeaking: boolean[] = [];
+    const resumed = openLiveCall(context, 'F-101', true, {
+      connected() {},
+      transcript: (speaker, line) => resumedSpeech.push(`${speaker}: ${line}`),
+      callerSpeaking: value => resumedSpeaking.push(value),
+      learn() {},
+      failed: message => { throw new Error(message); },
+    }, undefined, ['area'], [{ speaker: 'caller', text: 'Somewhere in Toa Payoh.' }]);
+    try {
+      await new Promise<void>(resolve => setImmediate(resolve));
+      if (!socket) throw new Error('Expected a resumed call.');
+      socket.dispatchEvent(new Event('open'));
+      ok(JSON.stringify(sent.at(-1)).includes('Somewhere in Toa Payoh.'));
+      socket.receive({ type: 'conversation_initiation_metadata' });
+      const unsolicited = { type: 'audio', audio_event: { audio_base_64: 'AAABAA==' } };
+      socket.receive(unsolicited);
+      socket.receive({ type: 'agent_response', agent_response_event: { agent_response: 'Are you still there?' } });
+      equal(resumedSpeaking.length, 0);
+      equal(resumedSpeech.length, 0);
+      socket.receive({ type: 'user_transcript', user_transcription_event: { user_transcript: 'What is the building called?' } });
+      socket.receive(unsolicited);
+      equal(resumedSpeaking.at(-1), true);
+      equal(resumedSpeech.at(-1), 'operator: What is the building called?');
+    } finally {
+      resumed.close();
     }
   });
 });

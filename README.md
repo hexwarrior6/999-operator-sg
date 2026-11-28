@@ -20,6 +20,8 @@ You're on duty at the fictional **Straits Response Bureau**. Police calls come i
 
 The radio agent interprets orders in your own words and sends a structured command to the simulation. If it asks where to go, you can reply with just the missing location. Crews also read back the destination and may ask which entrance to use. You can answer over the radio, select **Relay access**, or ask for the crew’s status or ETA.
 
+Starting a radio transmission or sending a unit automatically puts the current caller on hold. Their audio disconnects and their transcript and case notes stay available. Choose **Resume call** when the radio is free, then speak first to continue.
+
 The first shift covers a housing-block fire in **Toa Payoh**, a medical call at a station in **Tampines**, and a disturbance at a hawker centre in **Jurong East**. A crew that's already on the road may be unavailable for the next call.
 
 ![The Evening Watch briefing with the 999 and 995 lines and the Start shift button](docs/assets/evening-watch.png)
@@ -51,7 +53,7 @@ Open [localhost:3000](http://localhost:3000/) and select **Start shift**. Script
 
 The radio opens a separate session using the same ElevenLabs Agent by default. Optionally set `ELEVENLABS_RADIO_AGENT_ID` to use a different Agent with the same prompt, first-message and client-tool support. Keep the tool’s `fact_id` parameter an unrestricted string because the radio session uses it to carry a structured command.
 
-For emotional audio tags, set the Agent's TTS model to **Eleven v4 Turbo**, enable **Expressive mode**, and set `ELEVENLABS_EXPRESSIVE_MODE=true` in the app environment. The app also directs the caller's delivery through wording and pacing when tags are disabled.
+For emotional audio tags, use an Agent or version branch with **Eleven v4 Turbo** and **Expressive mode**, then set `ELEVENLABS_EXPRESSIVE_MODE=true`. Set `ELEVENLABS_CALLER_BRANCH_ID` to try a version branch for incoming calls without changing the radio or default Agent deployment. The app also directs each caller's delivery through wording and pacing when tags are disabled.
 
 Voice mode sends microphone audio to ElevenLabs and keeps the transcript in the console for the current shift. The simulation starts at 0.5× in voice mode to allow time for conversation.
 

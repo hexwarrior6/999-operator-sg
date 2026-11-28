@@ -38,6 +38,8 @@ export async function POST(request: Request) {
       if (!radio && !scenario) return json({ error: 'Unknown call.' }, 400);
       const url = new URL('/v1/convai/conversation/get-signed-url', providerOrigin);
       url.searchParams.set('agent_id', (radio && process.env.ELEVENLABS_RADIO_AGENT_ID?.trim()) || credentials.agentId);
+      const branchId = process.env.ELEVENLABS_CALLER_BRANCH_ID?.trim();
+      if (!radio && branchId) url.searchParams.set('branch_id', branchId);
       const response = await fetch(url, { headers, signal, cache: 'no-store' });
       if (!response.ok) return json({ error: 'ElevenLabs could not authorize the call. Check the API key and Agent ID.' }, 502);
       const data = await response.json();

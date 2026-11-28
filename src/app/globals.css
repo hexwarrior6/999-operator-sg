@@ -687,6 +687,7 @@ html, body { margin: 0; block-size: 100%; overscroll-behavior: none; }
 .call-summary { border-block-end: 1px solid var(--desk-line); }
 .call-summary .case-heading { margin-block-end: 0; }
 .call-summary .case-heading h3 { margin: 0; }
+.call-hold-status { margin-block-start: .35rem; color: var(--accent); font: 650 .7rem/1.35 var(--mono); }
 .call-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;

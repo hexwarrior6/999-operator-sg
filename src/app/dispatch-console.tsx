@@ -85,6 +85,7 @@ export default function DispatchConsole() {
     running: active,
     activeCallId: activeCall?.id,
     waitingCallId: waitingCalls[0]?.id,
+    onRadioFocus: holdCurrentCall,
     onOperator(text, incidentId): string | undefined {
       const result = voiceCommand(shift, text, incidentId ?? currentCase?.id);
       if (!result) return;
@@ -138,6 +139,7 @@ export default function DispatchConsole() {
     },
   });
   const liveVoice = voice.availability === 'available';
+  const radioBusy = voice.capture !== 'idle';
   const viewingLiveLine = currentCase?.id === activeCall?.id && Boolean(activeCall);
   const pendingQuestions = currentCase && currentScenario
     ? currentScenario.questions.filter(question => canLearn(question, currentCase.answers)) : [];
@@ -177,7 +179,7 @@ export default function DispatchConsole() {
 
   function answerCall(id: string): void {
     const incident = shift.incidents.find(item => item.id === id);
-    if (!active || !incident || isClosed(incident) || (incident.call !== 'queued' && incident.call !== 'held')) return;
+    if (!active || voice.isUsingRadio() || !incident || isClosed(incident) || (incident.call !== 'queued' && incident.call !== 'held')) return;
     showCall(id);
     send({ type: 'answer', id });
     if (liveVoice) voice.connect(id, incident.answered, incident.answers);
@@ -195,11 +197,18 @@ export default function DispatchConsole() {
     setCallView('queue');
   }
 
+  function holdCurrentCall() {
+    if (!activeCall) return;
+    voice.disconnect();
+    send({ type: 'hold', id: activeCall.id });
+  }
+
   function dispatchUnit(id: string, targetUnit: string, order?: string, agent?: { access?: string }) {
     const unit = shift.units.find(item => item.id === targetUnit);
     if (!unit || unit.status !== 'available' || !active) return;
     const incident = shift.incidents.find(item => item.id === id);
     if (!incident?.located || isClosed(incident)) return;
+    holdCurrentCall();
     selectCase(id);
     selectUnit(unit.id);
     const transmission = agent
@@ -219,6 +228,7 @@ export default function DispatchConsole() {
     const pending = targetUnit && crewRadio[targetUnit]?.transmission.needsAccess;
     const exchange = crewFollowup(shift, text, targetUnit, Boolean(pending));
     if (!exchange?.unit.incidentId) return false;
+    holdCurrentCall();
     const { unit, transmission } = exchange;
     const incidentId = exchange.unit.incidentId;
     selectUnit(unit.id);
@@ -352,6 +362,9 @@ export default function DispatchConsole() {
                       <h3>{currentCase.answered && !liveVoice ? currentScenario.caller.name : currentCase.call === 'queued' ? 'Incoming call' : 'Caller'}</h3>
                       <span>{currentCase.located ? `Point ${currentScenario.point} · ${currentScenario.radioLocation}` : currentCase.answers.includes('area') ? currentScenario.searchArea.label : 'Location unconfirmed'}</span>
                     </div>
+                    {currentCase.call === 'held' && !isClosed(currentCase) && (
+                      <p className="call-hold-status" role="status">On hold · caller audio disconnected</p>
+                    )}
                     {liveVoice && viewingLiveLine && (
                       <div className="call-line-status">
                         <div className="line-meter" data-speaking={voice.callerSpeaking} data-open={voice.connection === 'live' && (!voice.callerSpeaking || voice.interruptAllowed)}>
@@ -407,7 +420,7 @@ export default function DispatchConsole() {
                   )}
                   {(currentCase.call === 'queued' || currentCase.call === 'held') && !isClosed(currentCase) && (
                     <div className="call-footer">
-                      <button className="button primary full" type="button" disabled={!active || voice.availability === 'checking'}
+                      <button className="button primary full" type="button" disabled={!active || radioBusy || voice.availability === 'checking'}
                         onClick={() => answerCall(currentCase.id)}>{currentCase.call === 'queued' ? 'Answer call' : 'Resume call'}</button>
                     </div>
                   )}
@@ -432,7 +445,7 @@ export default function DispatchConsole() {
                         </div>
                       ))}
                       <div className="line-actions">
-                        <button className="button" type="button" disabled={!active} onClick={() => { voice.disconnect(); send({ type: 'hold', id: currentCase.id }); }}>Hold</button>
+                        <button className="button" type="button" disabled={!active} onClick={holdCurrentCall}>Hold</button>
                         <button className="button" type="button" disabled={!active} onClick={() => { voice.disconnect(); send({ type: 'end', id: currentCase.id }); }}>End call</button>
                       </div>
                     </div>
@@ -472,7 +485,7 @@ export default function DispatchConsole() {
                 <div className="radio-actions">
                   {liveVoice && (
                     <button className="button voice-command" data-recording={voice.capture === 'recording'} type="button"
-                      disabled={!active || (voice.capture !== 'recording' && (voice.capture !== 'idle' || voice.connection === 'connecting' || voice.callerSpeaking))}
+                      disabled={!active || (radioBusy && voice.capture !== 'recording')}
                       onClick={() => { void voice.toggleCommand(currentCase?.id, currentUnit?.id); }}>
                       {voice.capture === 'recording' ? 'Transmit'
                         : voice.capture === 'transcribing' ? 'Transcribing…'
@@ -481,9 +494,12 @@ export default function DispatchConsole() {
                     </button>
                   )}
                   {currentUnit?.status === 'en_route' ? (
-                    <button type="button" className="button recall" disabled={!active} onClick={() => send({ type: 'recall', unitId: currentUnit.id })}>Recall {currentUnit.id}</button>
+                    <button type="button" className="button recall" disabled={!active || radioBusy} onClick={() => {
+                      holdCurrentCall();
+                      send({ type: 'recall', unitId: currentUnit.id });
+                    }}>Recall {currentUnit.id}</button>
                   ) : (
-                    <button type="button" className="button primary" disabled={!canSendUnit}
+                    <button type="button" className="button primary" disabled={!canSendUnit || radioBusy}
                       onClick={() => dispatchCase && dispatchTo(dispatchCase.id)}>
                       {currentUnit ? `Send ${currentUnit.id}` : 'Select a unit'}
                     </button>
@@ -498,10 +514,10 @@ export default function DispatchConsole() {
                     </div>}
                     <div className="crew-actions">
                       {crewMessage.needsAccess && (
-                        <button className="button" type="button" disabled={!active}
+                        <button className="button" type="button" disabled={!active || radioBusy}
                           onClick={() => talkToCrew(`Use ${scenarioFor(crewIncident.id).radioLocation}.`, currentUnit.id)}>Relay access</button>
                       )}
-                      <button className="button" type="button" disabled={!active}
+                      <button className="button" type="button" disabled={!active || radioBusy}
                         onClick={() => talkToCrew('What’s your status?', currentUnit.id)}>Ask for update</button>
                     </div>
                   </div>
