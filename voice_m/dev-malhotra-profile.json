@@ -1,0 +1,16 @@
+{
+  "id": "dev-malhotra",
+  "name": "Dev Malhotra",
+  "age": 19,
+  "role": "Person asking for help",
+  "language": "english",
+  "accent": "General American English",
+  "emotion": "afraid",
+  "panic": 87,
+  "volume": 79,
+  "fluency": 34,
+  "reasoning": 27,
+  "pace": 1.3,
+  "script": "I— I’m outside the building. There’s smoke near the lobby, and I don’t know if everyone got out.",
+  "color": "avatar-lilac"
+}

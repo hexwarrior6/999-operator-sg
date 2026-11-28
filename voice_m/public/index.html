@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11191b">
+  <title>Caller Lab — Voice prototyping</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="rail" aria-label="Primary navigation">
+      <a class="brand-mark" href="#workspace" aria-label="Caller Lab home">
+        <span class="brand-glyph"><span></span><span></span><span></span><span></span></span>
+      </a>
+      <div class="rail-rule"></div>
+      <button class="rail-button active" title="Caller workspace" aria-label="Caller workspace">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v10H8l-4 4V5Z"/><path d="M8 9h8M8 12h5"/></svg>
+      </button>
+      <button class="rail-button" id="exportButton" title="Export active caller profile" aria-label="Export active caller profile">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 18v2h14v-2"/></svg>
+      </button>
+      <div class="rail-spacer"></div>
+      <span class="rail-version">v 0.1</span>
+    </aside>
+
+    <section class="library-pane" aria-label="Caller profiles">
+      <div class="library-head">
+        <div class="eyebrow">VOICE WORKSPACE</div>
+        <div class="library-title-row">
+          <h1>Callers</h1>
+          <button class="icon-button add-profile" id="addProfileButton" aria-label="Add caller profile" title="Add caller">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+        <p class="library-intro">Shape a caller, then hear how they come through.</p>
+      </div>
+      <div class="profile-list" id="profileList"></div>
+      <div class="library-foot">
+        <div class="autosave-mark"><span class="tiny-dot"></span><span>Profiles save in this browser</span></div>
+        <div class="foot-version">CALLER LAB <span>·</span> PROTOTYPE</div>
+      </div>
+    </section>
+
+    <main class="main-pane" id="workspace">
+      <header class="topbar">
+        <div class="crumb"><span>VOICE TESTING</span><i>/</i><strong>CALLER PROFILE</strong></div>
+        <div class="topbar-right">
+          <div class="provider-status" id="providerStatus"><span class="tiny-dot"></span><span>Providers not connected</span></div>
+          <button class="settings-button" id="openSettingsButton">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"/></svg>
+            <span>Provider settings</span><span class="key-state" id="keyState">0 / 2</span>
+          </button>
+          <div class="avatar">CL</div>
+        </div>
+      </header>
+
+      <div class="page-scroll">
+        <section class="page-heading">
+          <div>
+            <div class="eyebrow heading-eyebrow"><span class="live-pip"></span> DYNAMIC CALLER STUDIO</div>
+            <h2>Make a voice feel <em>real.</em></h2>
+            <p class="page-subtitle">Build the person behind the call. Compare how each voice carries the same moment.</p>
+          </div>
+          <div class="profile-actions">
+            <span class="saved-label" id="savedLabel">All changes saved</span>
+            <button class="text-button" id="randomProfileButton" title="Create a randomized caller and emotional line">✦ Random caller</button>
+            <button class="text-button" id="duplicateButton"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg> Duplicate</button>
+          </div>
+        </section>
+
+        <div class="studio-grid">
+          <div class="design-column">
+            <section class="panel identity-panel">
+              <div class="panel-heading">
+                <div class="section-index">01</div>
+                <div><h3>Who’s on the line?</h3><p>Give your caller a point of view.</p></div>
+                <div class="panel-chip"><span class="tiny-dot"></span> CALLER PROFILE</div>
+              </div>
+              <div class="identity-fields">
+                <label class="field"><span>Caller name</span><input id="callerName" type="text" maxlength="42" placeholder="e.g. Maya Tan"></label>
+                <label class="field age-field"><span>Age</span><div class="input-suffix"><input id="callerAge" type="number" min="8" max="100" value="24"><span>yrs</span></div></label>
+                <label class="field"><span>Role in scene</span><input id="callerRole" type="text" maxlength="52" placeholder="e.g. witness, sibling"></label>
+                <label class="field"><span>Language & voice style</span>
+                  <select id="callerLanguage">
+                    <option value="english">English · general</option>
+                    <option value="singlish" selected>Singlish · Singapore English</option>
+                    <option value="mandarin">Mandarin Chinese</option>
+                    <option value="code-switch">English ↔ Mandarin</option>
+                  </select>
+                </label>
+              </div>
+              <div class="identity-bottom">
+                <label class="field"><span>Accent / speech texture</span>
+                  <select id="callerAccent">
+                    <option value="Singaporean English">Singapore English</option>
+                    <option value="General American English">General American English</option>
+                    <option value="British English">British English</option>
+                    <option value="Mandarin Chinese">Mandarin Chinese</option>
+                    <option value="English with Mandarin code-switching">English with Mandarin code-switching</option>
+                    <option value="soft Malay-influenced English">Soft Malay-influenced English</option>
+                  </select>
+                </label>
+                <div class="gender-note"><span class="round-wave">≈</span><span>Voice identity comes from the<br>provider voice you choose.</span></div>
+              </div>
+            </section>
+
+            <section class="panel state-panel">
+              <div class="panel-heading compact-heading">
+                <div class="section-index">02</div>
+                <div><h3>What’s happening inside?</h3><p>Dial in the pressure of this moment.</p></div>
+              </div>
+              <div class="mood-row">
+                <label class="field emotion-field"><span>Primary emotion</span>
+                  <select id="callerEmotion">
+                    <option value="anxious">Anxious</option><option value="afraid">Afraid</option><option value="panicked">Panicked</option><option value="confused">Confused</option><option value="angry">Angry</option><option value="sad">Upset</option><option value="calm">Trying to stay calm</option><option value="hopeful">Hopeful</option>
+                  </select>
+                </label>
+                <div class="emotion-note" id="emotionNote"><span class="emotion-icon">◌</span><span>Voice may shake under pressure</span></div>
+              </div>
+              <div class="sliders-grid">
+                <label class="range-control" for="panicLevel"><span class="range-label"><span>Panic</span><output id="panicOutput">72</output></span><input id="panicLevel" type="range" min="0" max="100" value="72"><span class="range-ends"><span>Composed</span><span>Overwhelmed</span></span></label>
+                <label class="range-control" for="volumeLevel"><span class="range-label"><span>Speaking volume</span><output id="volumeOutput">68</output></span><input id="volumeLevel" type="range" min="0" max="100" value="68"><span class="range-ends"><span>Quiet</span><span>Raised</span></span></label>
+                <label class="range-control" for="fluencyLevel"><span class="range-label"><span>Fluency</span><output id="fluencyOutput">56</output></span><input id="fluencyLevel" type="range" min="0" max="100" value="56"><span class="range-ends"><span>Fragmented</span><span>Clear</span></span></label>
+                <label class="range-control" for="reasoningLevel"><span class="range-label"><span>Clear thinking</span><output id="reasoningOutput">42</output></span><input id="reasoningLevel" type="range" min="0" max="100" value="42"><span class="range-ends"><span>Disoriented</span><span>Focused</span></span></label>
+              </div>
+              <div class="pace-row">
+                <div class="pace-copy"><span class="pace-icon">↗</span><div><strong>Speech pace</strong><small>How quickly words come out</small></div></div>
+                <div class="pace-control"><button class="pace-adjust" data-step="-0.1" aria-label="Slower speech">−</button><strong id="paceOutput">1.1×</strong><button class="pace-adjust" data-step="0.1" aria-label="Faster speech">+</button></div>
+                <span class="pace-hint">PAUSE-TO-PAUSE</span>
+              </div>
+            </section>
+
+            <section class="panel script-panel">
+              <div class="panel-heading compact-heading script-heading">
+                <div class="section-index">03</div>
+                <div><h3>What do they say?</h3><p>Keep one line across providers for a fair listen.</p></div>
+                <button class="text-button sample-button" id="sampleButton"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.7"/><path d="M4 4v5h5"/><path d="M12 8v4l3 2"/></svg> Use sample line</button>
+              </div>
+              <label class="sr-only" for="scriptText">Caller line to synthesize</label>
+              <textarea id="scriptText" rows="3" maxlength="1800" placeholder="Type a short caller line. Try pauses, fragments, code-switching, or a detail they’re struggling to explain."></textarea>
+              <div class="script-foot"><div class="direction-chip"><span class="sparkle">✳</span><span id="directionPreview">Direction cue follows the caller profile</span></div><span id="characterCount">0 / 1,800</span></div>
+            </section>
+
+            <div class="playbar">
+              <div class="playbar-note"><span class="playbar-icon">◖</span><span>One line · two voices<br><small>Same text, side by side</small></span></div>
+              <button class="generate-button" id="compareButton"><span class="button-play">▶</span><span>Generate comparison</span><kbd>↵</kbd></button>
+            </div>
+          </div>
+
+          <aside class="compare-column" aria-label="Generated voice comparison">
+            <div class="compare-heading">
+              <div><div class="eyebrow">SIDE-BY-SIDE LISTEN</div><h3>The sound check</h3></div>
+              <div class="wave-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            </div>
+            <div class="provider-card eleven-card" data-provider="elevenlabs">
+              <div class="provider-card-head"><div class="provider-logo eleven-logo"><span>11</span></div><div><strong>ElevenLabs</strong><small class="provider-model-label">Expressive voice</small></div><span class="provider-badge" id="elevenBadge">SETUP</span></div>
+              <label class="provider-field"><span>Voice</span><select id="elevenVoice"><option value="">Load voices in settings</option></select><span class="select-arrow">⌄</span></label>
+              <label class="provider-field"><span>Model</span><select id="elevenModel"><option value="eleven_v4">Eleven v4 · expressive</option><option value="eleven_v3">Eleven v3 · dramatic</option><option value="eleven_flash_v2_5">Flash v2.5 · fast</option><option value="eleven_multilingual_v2">Multilingual v2 · steady</option></select><span class="select-arrow">⌄</span></label>
+              <div class="provider-controls">
+                <label class="mini-range"><span>Stability <output id="stabilityOutput">55</output></span><input id="stability" type="range" min="0" max="100" value="55"></label>
+                <label class="mini-range"><span>Style <output id="styleOutput">0</output></span><input id="style" type="range" min="0" max="100" value="0"></label>
+              </div>
+              <div class="audio-result" id="elevenResult"><div class="empty-audio"><span class="empty-wave">≈</span><span>Make a line to hear the voice</span></div></div>
+              <div class="result-meta" id="elevenMeta"><span>—</span><span>Ready when you are</span></div>
+              <button class="single-generate" data-generate="elevenlabs"><span>▶</span> Generate voice</button>
+            </div>
+
+            <div class="provider-card inworld-card" data-provider="inworld">
+              <div class="provider-card-head"><div class="provider-logo inworld-logo"><span>◈</span></div><div><strong>InWorld</strong><small class="provider-model-label">Character TTS</small></div><span class="provider-badge" id="inworldBadge">SETUP</span></div>
+              <label class="provider-field"><span>Voice</span><select id="inworldVoice"><option value="">Load voices in settings</option></select><span class="select-arrow">⌄</span></label>
+              <label class="provider-field"><span>Model</span><select id="inworldModel"><option value="inworld-tts-2">TTS-2 · expressive</option><option value="inworld-tts-2-flash">TTS-2 Flash · low latency</option></select><span class="select-arrow">⌄</span></label>
+              <div class="provider-controls delivery-row"><div class="mini-reading"><span>Caller pace</span><strong id="inworldSpeedOutput">1.1×</strong></div><label class="mini-select">Delivery<select id="deliveryMode"><option value="CREATIVE">Creative</option><option value="BALANCED">Balanced</option><option value="STABLE">Stable</option></select></label></div>
+              <div class="audio-result" id="inworldResult"><div class="empty-audio"><span class="empty-wave">≈</span><span>Make a line to hear the voice</span></div></div>
+              <div class="result-meta" id="inworldMeta"><span>—</span><span>Ready when you are</span></div>
+              <button class="single-generate" data-generate="inworld"><span>▶</span> Generate voice</button>
+            </div>
+
+            <section class="background-voice-card" aria-label="Background voice generator">
+              <div class="provider-card-head"><div class="provider-logo background-logo"><span>♫</span></div><div><strong>Background voice</strong><small>Layer a second voice into the scene</small></div></div>
+              <label class="provider-field"><span>Voice</span><select id="backgroundVoice"><option value="">Load ElevenLabs voices in settings</option></select><span class="select-arrow">⌄</span></label>
+              <label class="background-script-label" for="backgroundText">What can be heard behind the caller?</label>
+              <textarea id="backgroundText" rows="2" maxlength="500">Can anyone hear me? I think someone is still inside.</textarea>
+              <label class="mini-range background-volume"><span>Background level <output id="backgroundVolumeOutput">28</output></span><input id="backgroundVolume" type="range" min="0" max="100" value="28"></label>
+              <div class="audio-result" id="backgroundResult"><div class="empty-audio"><span class="empty-wave">≈</span><span>Generate a separate background track</span></div></div>
+              <div class="background-actions"><button class="single-generate" id="backgroundGenerateButton"><span>▶</span> Generate background voice</button><button class="single-generate scene-play-button" id="playSceneButton" disabled><span>▶</span> Play both tracks</button></div>
+              <p class="background-help">Uses your ElevenLabs voice list. Play both tracks together to hear the layered scene.</p>
+            </section>
+
+            <div class="compare-tip"><span class="tip-mark">✳</span><p><strong>Try a contrast.</strong> Keep the caller profile, then switch the voice or delivery mode to hear what changes.</p></div>
+            <div class="disclaimer"><span class="tiny-dot"></span> Fictional caller voices for game prototyping</div>
+          </aside>
+        </div>
+        <section class="panel realtime-panel" aria-label="Live caller conversation">
+          <div class="panel-heading">
+            <div class="section-index">04</div>
+            <div><h3>Talk with the caller</h3><p>Use your microphone for a two-way practice conversation.</p></div>
+            <div class="panel-chip conversation-status" id="conversationStatus"><span class="tiny-dot"></span> NOT CONNECTED</div>
+          </div>
+          <div class="conversation-toolbar">
+            <p>Connect an ElevenLabs Agent in Provider settings. The agent will use the active caller profile when prompt overrides are enabled on that agent.</p>
+            <div><button class="single-generate conversation-start" id="startConversationButton"><span>●</span> Start live conversation</button><button class="single-generate conversation-stop" id="stopConversationButton" disabled><span>■</span> End conversation</button></div>
+          </div>
+          <div class="conversation-log" id="conversationLog" aria-live="polite"><p class="conversation-empty">Your live transcript will appear here.</p></div>
+        </section>
+        <footer class="page-footer"><span>CALLER LAB <i>·</i> PROTOTYPE STUDIO</span><span>Build the voice. Hear the moment.</span></footer>
+      </div>
+    </main>
+  </div>
+
+  <dialog class="settings-dialog" id="settingsDialog">
+    <form method="dialog" class="dialog-shell">
+      <header class="dialog-head"><div><div class="eyebrow">CONNECTIONS</div><h2>Provider settings</h2></div><button class="icon-button close-dialog" value="cancel" aria-label="Close settings">×</button></header>
+      <p class="dialog-intro">Connect providers to load voices and generate samples. Keys and the Agent ID stay in page memory until you reload.</p>
+      <div class="key-panel">
+        <div class="key-panel-top"><div class="provider-logo eleven-logo"><span>11</span></div><div><strong>ElevenLabs</strong><small>Text-to-speech and live caller practice</small></div><span class="connection-pill" id="elevenConnection">Not connected</span></div>
+        <label class="key-label" for="elevenKey">API key</label><div class="key-entry"><input id="elevenKey" type="password" autocomplete="off" placeholder="Paste your ElevenLabs key"><button type="button" class="load-voices" data-load="elevenlabs">Load voices</button></div>
+        <p class="key-help">Your key is sent only to this local app and ElevenLabs.</p>
+        <label class="key-label agent-id-label" for="agentId">Conversational Agent ID <span>Create an ElevenLabs Agent that acts as a fictional caller. In its Security settings, allow System prompt and First message overrides. Allow Voice ID too if you want the selected voice used for live calls.</span></label>
+        <input class="agent-id-input" id="agentId" type="text" autocomplete="off" placeholder="e.g. agent_…">
+      </div>
+      <div class="key-panel">
+        <div class="key-panel-top"><div class="provider-logo inworld-logo"><span>◈</span></div><div><strong>InWorld</strong><small>Text-to-speech</small></div><span class="connection-pill" id="inworldConnection">Not connected</span></div>
+        <label class="key-label" for="inworldKey">API key <span>Use the full Base64 credential from Inworld Portal.</span></label><div class="key-entry"><input id="inworldKey" type="password" autocomplete="off" placeholder="Paste your InWorld key"><button type="button" class="load-voices" data-load="inworld">Load voices</button></div>
+        <p class="key-help">Paste the credential as provided. The app won’t encode it again.</p>
+      </div>
+      <div class="dialog-security"><span class="lock-mark">▣</span><span>Keys and Agent ID stay in this page’s memory and aren’t written to disk.</span></div>
+      <div class="dialog-actions"><span id="dialogMessage" role="status"></span><button class="done-button" value="done">Done</button></div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
