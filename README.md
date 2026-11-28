@@ -5,22 +5,22 @@
   <p><a href="https://999-operator-sg.vercel.app/"><strong>Play in your browser</strong></a> · <a href="https://github.com/hexwarrior6/999-operator-sg/releases/tag/showcase">Introduction video</a> · <a href="#run-locally">Run locally</a></p>
 </div>
 
-![The deployed game with an incoming 995 call, the Singapore street map, and the fleet roster](docs/assets/live-voice-desk.png)
+![A Toa Payoh dispatch on the Singapore street map, with floating incident and fleet panels](docs/assets/gameplay-dispatch.png)
+
+*Desktop gameplay captured in a local scripted shift.*
 
 ## Play a shift
 
 You're on duty at the fictional **Straits Response Bureau**. Police calls come in on 999, fire and medical calls on 995. Ask callers what happened and where to send help. Confirm the location, dispatch an available crew, and watch it follow the road network while the next call comes in.
 
-1. Open the [live game](https://999-operator-sg.vercel.app/) and select **Start shift**. The desktop layout shows the incident desk, map and fleet together.
+1. Open the [live game](https://999-operator-sg.vercel.app/) and select **Start shift**. The incident desk and fleet float over the desktop map. On smaller screens, tap **Calls** or **Units** to open a panel.
 2. Select **Speak command**, say “Answer next call”, then select **Send voice command**. You can also select **Answer call** on a ringing incident. Allow microphone access when prompted.
 3. Ask the caller where they are and what is happening. Once the location is confirmed, say “Dispatch F-06” or “Send an ambulance to the scene”. Each command sends one unit. You can also select a unit and dispatch it from the panel.
 4. Follow the units on the map and review the score for each incident at the end of the shift.
 
 The first shift covers a housing-block fire in **Toa Payoh**, a medical call at a station in **Tampines**, and a disturbance at a hawker centre in **Jurong East**. A crew that's already on the road may be unavailable for the next call.
 
-![A confirmed Toa Payoh incident with fire and ambulance route lines and the fleet assignment panel](docs/assets/gameplay-dispatch.png)
-
-*Gameplay captured in a local scripted shift. The hosted build also supports live callers and spoken dispatch commands.*
+![The Evening Watch briefing with the 999 and 995 lines and the Start shift button](docs/assets/evening-watch.png)
 
 ## Introduction video
 

@@ -146,7 +146,7 @@ export default function DispatchConsole() {
   }
 
   return (
-    <div className="console" data-workstation={!ready && !finished} data-panel={ready || finished ? 'map' : panel}>
+    <div className="console" data-phase={shift.phase} data-workstation={!ready && !finished} data-panel={ready || finished ? 'map' : panel}>
       <header className="masthead">
         <div className="masthead-inner">
           <div className="brand">
@@ -183,6 +183,9 @@ export default function DispatchConsole() {
       </header>
 
       <main className="workspace">
+        {!ready && !finished && (
+          <progress className="shift-progress" max={SHIFT_SECONDS} value={shift.time} aria-label="Shift progress" />
+        )}
         <div className="console-grid">
           <SectorMap shift={shift} selectedCase={currentCase?.id} selectedUnit={unitId}
             selectCase={selectCase} selectUnit={selectUnit}
@@ -190,10 +193,14 @@ export default function DispatchConsole() {
 
           {ready && (
             <section className="shift-intro" aria-labelledby="shift-heading">
-              <span className="overline">Singapore dispatch</span>
-              <h2 id="shift-heading">Evening watch</h2>
-              <p>Answer incoming calls, confirm locations and send response units.</p>
-              <button className="button primary" type="button" onClick={start}>Start shift</button>
+              <p className="overline">Singapore dispatch</p>
+              <h2 id="shift-heading">Evening<br />watch</h2>
+              <p className="shift-brief">Take the call, find the location and get the right crew on the road.</p>
+              <ul className="shift-channels" aria-label="Emergency lines">
+                <li><span className="channel police">999</span> Police</li>
+                <li><span className="channel fire">995</span> Fire &amp; medical</li>
+              </ul>
+              <button className="button primary shift-start" type="button" onClick={start}>Start shift <span aria-hidden="true">→</span></button>
             </section>
           )}
 
@@ -239,7 +246,7 @@ export default function DispatchConsole() {
                   {liveVoice ? (
                     <>
                       {voice.connection === 'idle' && (
-                        <button className="button" type="button"
+                        <button className="button voice-command" data-recording={voice.capture === 'recording'} type="button"
                           disabled={!active || voice.capture === 'starting' || voice.capture === 'transcribing'}
                           onClick={() => { void voice.toggleCommand(); }}>
                           {voice.capture === 'recording' ? 'Send voice command'
@@ -247,7 +254,7 @@ export default function DispatchConsole() {
                             : voice.capture === 'starting' ? 'Opening microphone…' : 'Speak command'}
                         </button>
                       )}
-                      <div className="line-meter" data-speaking={voice.callerSpeaking}>
+                      <div className="line-meter" data-speaking={voice.callerSpeaking} data-open={voice.connection === 'live' && (!voice.callerSpeaking || voice.interruptAllowed)}>
                         <span aria-hidden="true"><i /><i /><i /><i /><i /></span>
                         <strong>{lineLabel}</strong>
                         {activeCall && !viewingLiveLine && <button className="button" type="button" onClick={() => selectCase(activeCall.id)}>Open {activeCall.id}</button>}
@@ -323,7 +330,7 @@ export default function DispatchConsole() {
               <div className="panel-scroll" tabIndex={0} role="region" aria-label="Response units and assignment">
                 <div className="fleet-list">
                   {shift.units.map(unit => (
-                    <button key={unit.id} className="fleet-row" type="button" aria-pressed={unit.id === unitId} onClick={() => selectUnit(unit.id)}>
+                    <button key={unit.id} className="fleet-row" data-status={unit.status} type="button" aria-pressed={unit.id === unitId} onClick={() => selectUnit(unit.id)}>
                       <span className={`fleet-model ${unit.type}`}><ServiceIcon type={unit.type} /></span>
                       <span className="fleet-name"><strong>{unit.id} <small>{unitNames[unit.type]}</small></strong><span>{unit.base}</span></span>
                       <small className={`unit-status ${unit.status}`}>{unitLabels[unit.status]}</small>
