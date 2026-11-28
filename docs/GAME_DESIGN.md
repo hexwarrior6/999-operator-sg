@@ -2,7 +2,7 @@
 
 ## Concept
 
-999 Operator: Singapore is a single-player emergency dispatch strategy game. The player operates a fictional unified emergency control centre in Singapore. Calls, unit movements and outcomes are simulated. 999 represents police calls and 995 represents fire and medical calls.
+999 Operator: Live Dispatch is a single-player emergency dispatch strategy game. The player operates a fictional unified emergency control centre in Singapore. Calls, unit movements and outcomes are simulated. 999 represents police calls and 995 represents fire and medical calls.
 
 ## Core loop
 

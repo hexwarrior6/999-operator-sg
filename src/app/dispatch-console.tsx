@@ -153,7 +153,7 @@ export default function DispatchConsole() {
             <div className="agency-mark" aria-hidden="true"><span>S</span><i /></div>
             <div>
               <p className="overline">Straits Response Bureau</p>
-              <h1>999 Operator <span>/ Singapore</span></h1>
+              <h1>999 Operator<span>: Live Dispatch</span></h1>
             </div>
           </div>
           <div className="header-controls">

@@ -1,7 +1,7 @@
 <div align="center">
-  <h1>999 Operator: Singapore</h1>
-  <p>Answer the call. Find the incident. Send the right unit.</p>
-  <p>A voice-first emergency dispatch game set on a street map of Singapore.</p>
+  <h1>999 Operator: Live Dispatch</h1>
+  <p>Talk to callers in real time. Dispatch crews by voice.</p>
+  <p>An emergency dispatch game set on a street map of Singapore.</p>
   <p><a href="https://999-operator-sg.vercel.app/"><strong>Play in your browser</strong></a> · <a href="https://github.com/hexwarrior6/999-operator-sg/releases/tag/showcase">Introduction video</a> · <a href="#run-locally">Run locally</a></p>
 </div>
 
@@ -24,9 +24,9 @@ The first shift covers a housing-block fire in **Toa Payoh**, a medical call at 
 
 ## Introduction video
 
-[<img src="docs/assets/intro-thumbnail.jpg" width="640" alt="Watch the 999 Operator Singapore introduction">](https://github.com/hexwarrior6/999-operator-sg/releases/tag/showcase)
+[<img src="docs/assets/intro-thumbnail.jpg" width="640" alt="Watch the original 999 Operator introduction">](https://github.com/hexwarrior6/999-operator-sg/releases/tag/showcase)
 
-The three-minute introduction follows all three calls and shows how a spoken instruction becomes a dispatch. It combines a dramatized voice interface with gameplay footage. [Download the MP4 (3:01).](https://github.com/hexwarrior6/999-operator-sg/releases/download/showcase/999-operator-singapore-full-intro.mp4)
+The original showcase, titled *999 Operator: Singapore*, follows all three calls and shows how a spoken instruction becomes a dispatch. It combines a dramatized voice interface with gameplay footage. [Download the MP4 (3:01).](https://github.com/hexwarrior6/999-operator-sg/releases/download/showcase/999-operator-singapore-full-intro.mp4)
 
 ## Run locally
 
