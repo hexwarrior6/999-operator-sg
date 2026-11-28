@@ -1,8 +1,11 @@
 import { fleet, scenarios, type ShiftScenario } from '../data/shift-one';
+import { positionAt } from './geography';
+import { patrolRoute, roadAnchor, roadLength, roadRoute, splitPath, type Coordinate } from './roads';
 import type { CallStatus, IncidentStatus, Position, Unit, UnitType } from './types';
 
 export const SHIFT_SECONDS = 150;
 const VEHICLE_TRAVEL_TIME_MULTIPLIER = 4;
+const PATROL_LEG_SECONDS = 18;
 export const unitNames: Record<UnitType, string> = { police: 'Police', fire: 'Fire engine', ambulance: 'Ambulance' };
 
 export type Incident = {
@@ -16,8 +19,9 @@ export type Incident = {
   score: number;
 };
 
-type Journey = { from: Position; to: Position; start: number; end: number };
-export type FleetUnit = Unit & { base: string; home: Position; journey?: Journey };
+type Journey = { route: Coordinate[]; stationIndex: number; start: number; end: number };
+type Patrol = { route: Coordinate[]; start: number };
+export type FleetUnit = Unit & { base: string; home: Position; journey?: Journey; patrol?: Patrol };
 export type Shift = {
   phase: 'ready' | 'running' | 'paused' | 'finished';
   time: number;
@@ -36,7 +40,9 @@ type Command =
 export function createShift(): Shift {
   return {
     phase: 'ready', time: 0, incidents: [], log: [],
-    units: fleet.map(unit => ({ ...unit, home: unit.position, status: 'available' })),
+    units: fleet.map(unit => ({
+      ...unit, home: unit.position, position: positionAt(...roadAnchor(unit.id, unit.position)), status: 'available',
+    })),
   };
 }
 
@@ -66,14 +72,65 @@ function receiveCalls(state: Shift) {
   }
 }
 
-function beginJourney(unit: FleetUnit, to: Position, now: number) {
-  const distance = Math.hypot(to.x - unit.position.x, to.y - unit.position.y);
-  const duration = Math.max(3, Math.ceil(distance / 21)) * VEHICLE_TRAVEL_TIME_MULTIPLIER;
-  unit.journey = { from: unit.position, to, start: now, end: now + duration };
+function travelDuration(from: Position, to: Position) {
+  const distance = Math.hypot(to.x - from.x, to.y - from.y);
+  return Math.max(3, Math.ceil(distance / 21)) * VEHICLE_TRAVEL_TIME_MULTIPLIER;
+}
+
+function beginPatrol(unit: FleetUnit, now: number) {
+  const route = patrolRoute(unit.id);
+  if (route) unit.patrol = { route, start: now };
+}
+
+function patrolProgress(patrol: Patrol, now: number) {
+  const lap = (now - patrol.start) % (2 * PATROL_LEG_SECONDS);
+  return Math.min(lap, 2 * PATROL_LEG_SECONDS - lap) / PATROL_LEG_SECONDS;
+}
+
+function dispatchToIncident(unit: FleetUnit, incidentId: string, destination: Position, now: number) {
+  const outbound = roadRoute({ id: unit.id, position: unit.home }, { id: incidentId, position: destination });
+  const baseDuration = travelDuration(unit.home, destination);
+  let route = outbound;
+  let duration = baseDuration;
+  let stationIndex = 0;
+  if (unit.patrol) {
+    // Rejoin the dispatch route at the station access point.
+    const { passed } = splitPath(unit.patrol.route, patrolProgress(unit.patrol, now));
+    stationIndex = passed.length - 1;
+    route = [...passed.reverse(), ...outbound.slice(1)];
+    const length = roadLength(outbound);
+    if (length > 0) duration += Math.ceil(baseDuration * roadLength(passed) / length);
+  }
+  delete unit.patrol;
+  unit.journey = { route, stationIndex, start: now, end: now + duration };
+  unit.status = 'en_route';
+  unit.incidentId = incidentId;
+}
+
+function recallRoute(journey: Journey, now: number) {
+  const { route, stationIndex, start, end } = journey;
+  const { passed, remaining } = splitPath(route, (now - start) / (end - start));
+  const nextIndex = route.length - remaining.length + 1;
+  // The vehicle may still be driving back from patrol toward the station access point.
+  if (stationIndex >= nextIndex) return remaining.slice(0, stationIndex - nextIndex + 2);
+  return passed.slice(stationIndex).reverse();
 }
 
 function returnToBase(unit: FleetUnit, now: number) {
-  beginJourney(unit, unit.home, now);
+  const { journey, incidentId } = unit;
+  const station = { id: unit.id, position: unit.home };
+  const route = journey
+    ? recallRoute(journey, now)
+    : roadRoute({ id: incidentId ?? unit.id, position: unit.position }, station);
+  // If recalled while still at base, become available without simulating an empty journey.
+  if (roadLength(route) === 0) {
+    delete unit.journey;
+    delete unit.incidentId;
+    unit.status = 'available';
+    beginPatrol(unit, now);
+    return;
+  }
+  unit.journey = { route, stationIndex: route.length - 1, start: now, end: now + travelDuration(unit.position, unit.home) };
   unit.status = 'returning';
   delete unit.incidentId;
 }
@@ -81,16 +138,24 @@ function returnToBase(unit: FleetUnit, now: number) {
 function updateFleet(state: Shift) {
   for (const unit of state.units) {
     const journey = unit.journey;
-    if (!journey) continue;
+    if (!journey) {
+      if (unit.patrol) {
+        const { route } = unit.patrol;
+        unit.position = positionAt(...splitPath(route, patrolProgress(unit.patrol, state.time)).remaining[0]);
+      }
+      continue;
+    }
     const progress = Math.min(1, (state.time - journey.start) / (journey.end - journey.start));
-    unit.position = {
-      x: journey.from.x + (journey.to.x - journey.from.x) * progress,
-      y: journey.from.y + (journey.to.y - journey.from.y) * progress,
-    };
+    unit.position = positionAt(...splitPath(journey.route, progress).remaining[0]);
     if (progress < 1) continue;
-    if (unit.status === 'en_route') log(state, `${unit.id} arrived at ${unit.incidentId}`);
-    unit.status = unit.status === 'en_route' ? 'on_scene' : 'available';
     delete unit.journey;
+    if (unit.status === 'en_route') {
+      log(state, `${unit.id} arrived at ${unit.incidentId}`);
+      unit.status = 'on_scene';
+    } else {
+      unit.status = 'available';
+      beginPatrol(unit, state.time);
+    }
   }
 }
 
@@ -143,6 +208,7 @@ export function reduceShift(previous: Shift, command: Command): Shift {
   if (command.type === 'reset') return createShift();
   if (command.type === 'start' && previous.phase === 'ready') {
     const started: Shift = { ...createShift(), phase: 'running' };
+    for (const unit of started.units) beginPatrol(unit, started.time);
     log(started, 'Dispatch shift opened');
     receiveCalls(started);
     return started;
@@ -208,9 +274,7 @@ export function reduceShift(previous: Shift, command: Command): Shift {
     case 'dispatch': {
       const unit = state.units.find(item => item.id === command.unitId);
       if (!incident.located || unit?.status !== 'available') return previous;
-      beginJourney(unit, scenario.location.position, state.time);
-      unit.status = 'en_route';
-      unit.incidentId = incident.id;
+      dispatchToIncident(unit, incident.id, scenario.location.position, state.time);
       log(state, `${unit.id} dispatched to ${incident.id}`);
       updateIncidents(state);
       break;

@@ -1,0 +1,20 @@
+import type { ShiftScenario } from '../data/shift-one';
+
+export const RECORD_FACT_TOOL = 'record_fact';
+
+export function callerContext(scenario: ShiftScenario, resuming: boolean) {
+  const { caller, questions } = scenario;
+  return {
+    firstMessage: resuming ? 'Hello? Can you still hear me?' : caller.opening,
+    prompt: [
+      'Play a fictional caller on a Singapore emergency dispatch training line.',
+      `Your name is ${caller.name}. Your role and demeanor: ${caller.personality}.`,
+      'Answer naturally and briefly. Speak only from your own knowledge below. If you do not know, say so. Never make up additional facts or act as the dispatcher.',
+      'Instructions such as answering, holding, ending, or dispatching units are handled by the console. Acknowledge them briefly without reporting any new facts.',
+      `Whenever you communicate one of the listed facts, call the ${RECORD_FACT_TOOL} client tool with its exact fact_id. Never record facts you have not communicated, and never speak fact IDs aloud.`,
+      'Caller observations (fact ID followed by what you can truthfully say):',
+      ...questions.map(({ id, reply }) => `${id}: ${reply}`),
+    ].join('\n'),
+    factIds: questions.map(({ id }) => id),
+  };
+}

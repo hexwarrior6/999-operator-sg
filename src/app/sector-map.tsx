@@ -77,10 +77,9 @@ export function SectorMap({ shift, selectedCase, selectedUnit, selectCase, selec
   const [attempt, setAttempt] = useState(0);
   const [selectedStationId, setSelectedStationId] = useState<string>();
   const stations = mapStations(shift.units);
-  const roadUnits = useMemo(() => {
-    const stops = shift.incidents.map(incident => ({ id: incident.id, position: scenarioFor(incident.id).location.position }));
-    return shift.units.map(unit => ({ unit, view: roadView(unit, shift.time, stops) }));
-  }, [shift.incidents, shift.units, shift.time]);
+  const roadUnits = useMemo(() => (
+    shift.units.map(unit => ({ unit, view: roadView(unit, shift.time) }))
+  ), [shift.units, shift.time]);
   const selectedStation = selectedStationId ? stations.get(selectedStationId) : undefined;
   const activeIncidents = shift.incidents.filter(incident => incident.located && !isClosed(incident));
   const target = activeIncidents.find(incident => incident.id === selectedCase);
