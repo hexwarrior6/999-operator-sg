@@ -4,17 +4,17 @@
 
 - [x] Project metadata, design and architecture documents
 - [x] Next.js/TypeScript source scaffold
-- [ ] Install dependencies and verify build
-- [ ] Publish initial repository
+- [x] Install dependencies and verify build
+- [x] Publish initial repository
 
 ## 1 — Core game (priority)
 
-- [ ] Map and dispatch-console layout
-- [ ] Authored scenarios and scripted call dialogue
-- [ ] Call queue and incident state machine
-- [ ] Unit assignment, travel and resolution
-- [ ] Shift timer, score and restart
-- [ ] Play through a full shift and test invalid transitions
+- [x] Map and dispatch-console layout
+- [x] Authored scenarios and scripted call dialogue
+- [x] Call queue and incident state machine
+- [x] Unit assignment, travel and resolution
+- [x] Shift timer, score and restart
+- [x] Play through a full shift and test invalid transitions
 
 ## 2 — AI callers
 

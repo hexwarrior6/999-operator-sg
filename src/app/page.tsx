@@ -1,3 +1,5 @@
+import DispatchConsole from './dispatch-console';
+
 export default function Home() {
-  return <main><div className="eyebrow">SINGAPORE / INDEPENDENT SIMULATION</div><h1>999 Operator<span>: Singapore</span></h1><p>Emergency dispatch simulation. Manage calls, coordinate units and respond to fictional incidents across the city.</p><div className="channels"><section><strong>999</strong><span>Police</span></section><section><strong>995</strong><span>Fire &amp; Medical</span></section></div><div className="status">PROJECT INITIALIZED · GAMEPLAY NOT YET AVAILABLE</div><footer>Fictional hackathon project. Not affiliated with government agencies or 911 Operator. Not for real emergency use.</footer></main>;
+  return <DispatchConsole />;
 }

@@ -1,0 +1,266 @@
+'use client';
+
+import { useEffect, useReducer, useState } from 'react';
+import { scenarios } from '../data/shift-one';
+import { createShift, deadline, isClosed, reduceShift, scenarioFor, SHIFT_SECONDS, unitNames } from '../game/shift';
+import type { IncidentStatus, UnitStatus } from '../game/types';
+import { SectorMap } from './sector-map';
+import { ServiceIcon } from './service-icon';
+
+const incidentLabels: Record<IncidentStatus, string> = {
+  reported: 'Location unconfirmed', located: 'Location confirmed', dispatched: 'Units en route',
+  responding: 'Partial response', on_scene: 'Crews on scene', resolved: 'Resolved', failed: 'Unresolved',
+};
+const unitLabels: Record<UnitStatus, string> = {
+  available: 'Available', en_route: 'En route', on_scene: 'On scene', returning: 'Returning',
+};
+const phaseLabels = { ready: 'Standby', running: 'Shift live', paused: 'Shift paused', finished: 'Shift complete' };
+const playbackSpeeds = [1, 2, 4] as const;
+
+function clock(seconds: number) {
+  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+export default function DispatchConsole() {
+  const [shift, send] = useReducer(reduceShift, undefined, createShift);
+  const [caseId, selectCase] = useState<string>();
+  const [unitId, selectUnit] = useState<string>();
+  const [speed, setSpeed] = useState(1);
+  const [panel, setPanel] = useState<'map' | 'calls' | 'fleet' | 'log'>('map');
+  const [fullscreen, setFullscreen] = useState(false);
+  const [canFullscreen, setCanFullscreen] = useState(false);
+
+  useEffect(() => {
+    if (shift.phase !== 'running') return;
+    const timer = window.setInterval(() => send({ type: 'tick' }), 1000 / speed);
+    return () => window.clearInterval(timer);
+  }, [shift.phase, speed]);
+
+  useEffect(() => {
+    const update = () => setFullscreen(Boolean(document.fullscreenElement));
+    setCanFullscreen(Boolean(document.fullscreenEnabled));
+    document.addEventListener('fullscreenchange', update);
+    return () => document.removeEventListener('fullscreenchange', update);
+  }, []);
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      setCanFullscreen(false);
+    }
+  }
+
+  const currentCase = shift.incidents.find(incident => incident.id === caseId) ??
+    shift.incidents.find(incident => !isClosed(incident)) ?? shift.incidents.at(-1);
+  const currentUnit = shift.units.find(unit => unit.id === unitId);
+  const currentScenario = currentCase && scenarioFor(currentCase.id);
+  const active = shift.phase === 'running';
+  const finished = shift.phase === 'finished';
+  const ready = shift.phase === 'ready';
+  const score = shift.incidents.reduce((sum, incident) => sum + incident.score, 0);
+  const resolved = shift.incidents.filter(incident => incident.status === 'resolved').length;
+  const available = shift.units.filter(unit => unit.status === 'available').length;
+  const waitingCalls = shift.incidents.filter(incident => incident.call === 'queued');
+
+  function openCalls() {
+    if (panel !== 'calls' && waitingCalls[0]) selectCase(waitingCalls[0].id);
+    setPanel('calls');
+  }
+
+  function dispatchTo(id: string) {
+    if (!currentUnit || currentUnit.status !== 'available' || !active) return;
+    const incident = shift.incidents.find(item => item.id === id);
+    if (!incident?.located || isClosed(incident)) return;
+    selectCase(id);
+    send({ type: 'dispatch', id, unitId: currentUnit.id });
+  }
+
+  function start() {
+    setPanel('calls');
+    selectCase(undefined);
+    selectUnit(undefined);
+    setSpeed(1);
+    send({ type: finished ? 'reset' : 'start' });
+    if (finished) send({ type: 'start' });
+  }
+
+  return (
+    <div className="console" data-panel={ready || finished ? 'map' : panel}>
+      <header className="masthead">
+        <div className="masthead-inner">
+          <div className="brand">
+            <div className="agency-mark" aria-hidden="true"><span>S</span><i /></div>
+            <div>
+              <p className="overline">Straits Response Bureau</p>
+              <h1>999 Operator <span>/ Singapore</span></h1>
+            </div>
+          </div>
+          <div className="header-controls">
+            <div className="shift-readout">
+              <span className={`shift-state ${shift.phase}`} aria-live="polite"><i />{phaseLabels[shift.phase]}</span>
+              <span className="shift-clock" aria-label={`Elapsed time ${clock(shift.time)} of ${clock(SHIFT_SECONDS)}`}>{clock(shift.time)} <small>/ {clock(SHIFT_SECONDS)}</small></span>
+            </div>
+            {!ready && !finished && (
+              <div className="play-controls">
+                <fieldset className="speed-control">
+                  <legend className="visually-hidden">Simulation speed</legend>
+                  {playbackSpeeds.map(rate => (
+                    <label key={rate}>
+                      <input className="visually-hidden" type="radio" name="simulation-speed" value={rate}
+                        checked={speed === rate} onChange={() => setSpeed(rate)} />
+                      <span>{rate}×</span>
+                    </label>
+                  ))}
+                </fieldset>
+                <button className="button" type="button" onClick={() => send({ type: active ? 'pause' : 'resume' })}>{active ? 'Pause' : 'Resume'}</button>
+              </div>
+            )}
+            {canFullscreen && <button className="button fullscreen-button" type="button" onClick={toggleFullscreen}
+              aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} title={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}>⛶</button>}
+          </div>
+        </div>
+      </header>
+
+      <main className="workspace">
+        <div className="console-grid">
+          <SectorMap shift={shift} selectedCase={currentCase?.id} selectedUnit={unitId}
+            selectCase={selectCase} selectUnit={selectUnit}
+            dispatchTo={active && currentUnit?.status === 'available' ? dispatchTo : undefined} />
+
+          {ready && (
+            <section className="shift-intro" aria-labelledby="shift-heading">
+              <span className="overline">Singapore dispatch</span>
+              <h2 id="shift-heading">Evening watch</h2>
+              <p>Answer incoming calls, confirm locations and send response units.</p>
+              <button className="button primary" type="button" onClick={start}>Start shift</button>
+            </section>
+          )}
+
+          {finished && (
+            <section className="debrief" aria-labelledby="debrief-heading" aria-live="polite" tabIndex={0}>
+              <div><h2 id="debrief-heading">Shift debrief</h2><p>{resolved} of {scenarios.length} incidents resolved · {score} points</p></div>
+              <ul>{shift.incidents.map(incident => (
+                <li key={incident.id}><span>{scenarioFor(incident.id).title}</span><strong>{incidentLabels[incident.status]} · {incident.score} pts</strong></li>
+              ))}</ul>
+              <button className="button primary" type="button" onClick={start}>Replay shift</button>
+            </section>
+          )}
+
+          {!ready && !finished && <>
+            <section className="panel calls-panel" id="calls-panel" aria-labelledby="calls-heading">
+              <div className="panel-heading"><h2 id="calls-heading">Call desk</h2><span className="panel-note">999 / 995</span></div>
+              <div className="panel-scroll" tabIndex={0} role="region" aria-label="Call queue and conversation">
+                <div className="call-list" aria-label="Incident queue">
+                  {shift.incidents.map(incident => {
+                    const scenario = scenarioFor(incident.id);
+                    return (
+                      <button key={incident.id} type="button" className="call-row" onClick={() => selectCase(incident.id)}
+                        aria-pressed={incident.id === currentCase?.id}>
+                        <span className={`channel ${scenario.channel === 999 ? 'police' : 'fire'}`}>{scenario.channel}</span>
+                        <span className="call-name"><strong>{incident.answered ? scenario.title : isClosed(incident) ? 'Missed call' : 'Incoming call'}</strong><small>{incident.id} · {isClosed(incident) ? incidentLabels[incident.status] : incident.call}</small></span>
+                        {!isClosed(incident) && incident.responseAt === undefined && <span className={deadline(incident) - shift.time < 12 ? 'case-time urgent' : 'case-time'}>{clock(Math.max(0, deadline(incident) - shift.time))}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+                {currentCase && currentScenario && (
+                  <div className="call-detail">
+                    <div className="case-heading">
+                      <h3>{currentCase.answered ? currentScenario.caller.name : currentCase.id}</h3>
+                      <span>{currentCase.answered ? currentScenario.caller.personality : isClosed(currentCase) ? 'Missed caller' : 'Incoming caller'}</span>
+                    </div>
+                    {(currentCase.call === 'queued' || currentCase.call === 'held') && !isClosed(currentCase) && (
+                      <button className="button primary full" type="button" disabled={!active}
+                        onClick={() => send({ type: 'answer', id: currentCase.id })}>{currentCase.call === 'queued' ? 'Answer call' : 'Resume call'}</button>
+                    )}
+                    {currentCase.call !== 'queued' && (
+                      <div className="transcript" aria-label="Call transcript">
+                        {currentCase.answered && <p>{currentScenario.caller.opening}</p>}
+                        {currentCase.answers.map(id => {
+                          const question = currentScenario.questions.find(item => item.id === id);
+                          return question && <div className="exchange" key={id}><small>{question.prompt}</small><p>{question.reply}</p></div>;
+                        })}
+                        {isClosed(currentCase) && <p>{incidentLabels[currentCase.status]} · {currentCase.score} points</p>}
+                      </div>
+                    )}
+                    {currentCase.call === 'active' && (
+                      <div className="call-actions">
+                        {currentScenario.questions.filter(question => !currentCase.answers.includes(question.id)).map(question => (
+                          <button className="button question" key={question.id} type="button" disabled={!active}
+                            onClick={() => send({ type: 'ask', id: currentCase.id, question: question.id })}>{question.prompt}</button>
+                        ))}
+                        <div className="line-actions">
+                          <button className="button" type="button" disabled={!active} onClick={() => send({ type: 'hold', id: currentCase.id })}>Hold</button>
+                          <button className="button" type="button" disabled={!active} onClick={() => send({ type: 'end', id: currentCase.id })}>End call</button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </section>
+
+            <section className="panel fleet-panel" id="fleet-panel" aria-labelledby="fleet-heading">
+              <div className="panel-heading"><h2 id="fleet-heading">Response units</h2><span className="panel-note">{available}/{shift.units.length} available</span></div>
+              <div className="panel-scroll" tabIndex={0} role="region" aria-label="Response units and assignment">
+                <div className="fleet-list">
+                  {shift.units.map(unit => (
+                    <button key={unit.id} className="fleet-row" type="button" aria-pressed={unit.id === unitId} onClick={() => selectUnit(unit.id)}>
+                      <span className={`fleet-model ${unit.type}`}><ServiceIcon type={unit.type} /></span>
+                      <span className="fleet-name"><strong>{unit.id} <small>{unitNames[unit.type]}</small></strong><span>{unit.base}</span></span>
+                      <small className={`unit-status ${unit.status}`}>{unitLabels[unit.status]}</small>
+                    </button>
+                  ))}
+                </div>
+                <div className="assignment">
+                  <h3>Dispatch assignment</h3>
+                  <p>{currentCase && currentScenario && currentCase.located ? currentScenario.location.label : 'Confirm a caller’s location to open a dispatch assignment.'}</p>
+                  {currentCase?.located && currentScenario && !isClosed(currentCase) && (
+                    <p className="coverage"><span>Required response</span> {currentScenario.requiredUnits.map(type => (
+                      <span key={type} className={shift.units.some(unit => unit.incidentId === currentCase.id && unit.type === type) ? 'assigned' : ''}>{unitNames[type]}</span>
+                    ))}</p>
+                  )}
+                  {currentUnit && (
+                    <p className="selected-unit">{currentUnit.id} · {unitNames[currentUnit.type]}{currentUnit.journey && ` · ETA ${clock(Math.max(0, currentUnit.journey.end - shift.time))}`}</p>
+                  )}
+                  <button type="button" className="button primary full" disabled={!active || !currentCase?.located || isClosed(currentCase) || currentUnit?.status !== 'available'}
+                    onClick={() => currentCase && dispatchTo(currentCase.id)}>
+                    {currentUnit ? `Dispatch ${currentUnit.id}` : 'Select a unit to dispatch'}
+                  </button>
+                  {currentUnit?.status === 'en_route' && (
+                    <button type="button" className="button full recall" disabled={!active} onClick={() => send({ type: 'recall', unitId: currentUnit.id })}>Recall {currentUnit.id}</button>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {panel === 'log' && (
+              <section className="panel activity-panel" id="activity-panel" aria-labelledby="activity-heading">
+                <div className="panel-heading"><h2 id="activity-heading">Activity log</h2>
+                  <button className="button" type="button" onClick={() => setPanel('map')} aria-label="Close activity log">×</button></div>
+                <ol className="activity-list panel-scroll" tabIndex={0} aria-label="Latest activity first">
+                  {[...shift.log].reverse().map((entry, index) => (
+                    <li key={shift.log.length - index}><time>{clock(entry.time)}</time><span>{entry.text}</span></li>
+                  ))}
+                </ol>
+              </section>
+            )}
+          </>}
+        </div>
+      </main>
+
+      <footer className="status-bar">
+        <span className="simulation-label">Fictional simulation</span>
+        {!ready && !finished && <nav className="panel-nav" aria-label="Game panels">
+          <button className="button" type="button" aria-pressed={panel === 'map'} onClick={() => setPanel('map')}>Map</button>
+          <button className="button" type="button" aria-pressed={panel === 'calls'} aria-controls="calls-panel" onClick={openCalls}>Calls <b className={waitingCalls.length ? 'waiting-count' : undefined}>{waitingCalls.length}</b></button>
+          <button className="button" type="button" aria-pressed={panel === 'fleet'} aria-controls="fleet-panel" onClick={() => setPanel('fleet')}>Units <b>{available}</b></button>
+          <button className="button" type="button" aria-expanded={panel === 'log'} aria-controls={panel === 'log' ? 'activity-panel' : undefined} onClick={() => setPanel(panel === 'log' ? 'map' : 'log')}>Log</button>
+        </nav>}
+        {!ready && <span className="status-score"><strong>{score}</strong> pts</span>}
+      </footer>
+    </div>
+  );
+}

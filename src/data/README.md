@@ -1,3 +1,3 @@
 # Scenario data
 
-Authored fictional incidents and synthetic map coordinates will be added in Phase 1. Use original dialogue and keep scenario truth separate from player-visible facts.
+The first shift is defined in `shift-one.ts`. It contains the call schedule, original scripted dialogue, synthetic map coordinates and fleet starting positions. The console reveals incident facts after the operator asks the corresponding questions.

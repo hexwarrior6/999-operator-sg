@@ -28,7 +28,7 @@ Planned commands: start shift, advance simulation time, answer/hold/end call, re
 
 ## Map and movement
 
-Begin with synthetic coordinates and simplified travel durations. Real road routing is outside the initial scope. If OpenStreetMap or another map source is added, review its attribution, licence and tile usage policy first.
+MapLibre renders the [bundled Singapore map](../public/map/NOTICE.md) as local GeoJSON. The extract includes connecting roads and the access streets used by the game. The map projects fictional bases and incidents onto road nodes and advances each vehicle along a bundled route using the simulation's travel progress. The simulation owns travel durations. Map data and routes are served by the app, with data attribution shown on the map.
 
 ## AI integration boundary
 
