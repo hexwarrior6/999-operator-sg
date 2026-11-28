@@ -2,6 +2,18 @@ import { RECORD_FACT_TOOL } from './caller-context';
 import { audioFormat, decodeOutput, encodeInput } from './voice-audio';
 
 export const voiceEndpoint = '/api/voice';
+const workletLoads = new WeakMap<AudioContext, Promise<void>>();
+
+export function prepareLiveMicrophone(context: AudioContext) {
+  const existing = workletLoads.get(context);
+  if (existing) return existing;
+  const loading = context.audioWorklet.addModule('/voice-microphone.js').catch(error => {
+    workletLoads.delete(context);
+    throw error;
+  });
+  workletLoads.set(context, loading);
+  return loading;
+}
 const getMicrophone = () => {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone access requires localhost or HTTPS.');
   return navigator.mediaDevices.getUserMedia({
@@ -23,6 +35,10 @@ export async function voiceRequest<T>(body: BodyInit, signal: AbortSignal) {
 }
 
 type CallConfig = { signedUrl: string; prompt: string; firstMessage: string; factIds: string[] };
+export function authorizeLiveCall(incidentId: string, resuming: boolean, signal: AbortSignal) {
+  return voiceRequest<CallConfig>(JSON.stringify({ incidentId, resuming }), signal);
+}
+
 export type Speaker = 'operator' | 'caller';
 type CallCallbacks = {
   connected(): void;
@@ -31,7 +47,10 @@ type CallCallbacks = {
   failed(message: string): void;
 };
 
-export function openLiveCall(context: AudioContext, incidentId: string, resuming: boolean, events: CallCallbacks) {
+export function openLiveCall(
+  context: AudioContext, incidentId: string, resuming: boolean, events: CallCallbacks,
+  preauthorized?: Promise<CallConfig>,
+) {
   const abort = new AbortController();
   const playback = new Set<AudioBufferSourceNode>();
   let playbackAt = 0;
@@ -74,13 +93,14 @@ export function openLiveCall(context: AudioContext, incidentId: string, resuming
   async function connect() {
     try {
       if (!context.audioWorklet) throw new Error('This browser does not support live microphone streaming.');
-      microphone = await getMicrophone();
-      if (abort.signal.aborted) {
-        microphone.getTracks().forEach(track => track.stop());
-        return;
-      }
-      const info = await voiceRequest<CallConfig>(JSON.stringify({ incidentId, resuming }), abort.signal);
-      await context.audioWorklet.addModule('/voice-microphone.js');
+      const [info] = await Promise.all([
+        preauthorized ?? authorizeLiveCall(incidentId, resuming, abort.signal),
+        getMicrophone().then(stream => {
+          if (abort.signal.aborted) stream.getTracks().forEach(track => track.stop());
+          else microphone = stream;
+        }),
+        prepareLiveMicrophone(context),
+      ]);
       if (abort.signal.aborted) return;
 
       const connection = new WebSocket(info.signedUrl);

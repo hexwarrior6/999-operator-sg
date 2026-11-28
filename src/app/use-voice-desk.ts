@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { getMicrophone, openLiveCall, voiceEndpoint, voiceRequest, type Speaker } from '../ai/live-call';
+import { authorizeLiveCall, getMicrophone, openLiveCall, prepareLiveMicrophone, voiceEndpoint, voiceRequest, type Speaker } from '../ai/live-call';
+import { liftReceiver, ringPhone } from '../ai/phone-audio';
 
 type Transcript = { speaker: Speaker; text: string };
 type LiveLink = { id: string; close(): void };
@@ -7,12 +8,13 @@ type Recording = { stop(): void; cancel(): void };
 type VoiceOptions = {
   running: boolean;
   activeCallId?: string;
+  waitingCallId?: string;
   onOperator(text: string, incidentId?: string): string | undefined;
   onFact(incidentId: string, factId: string): void;
 };
 
 export function useVoiceDesk(options: VoiceOptions) {
-  const { running, activeCallId } = options;
+  const { running, activeCallId, waitingCallId } = options;
   const latest = useRef(options);
   useLayoutEffect(() => { latest.current = options; }, [options]);
 
@@ -20,10 +22,15 @@ export function useVoiceDesk(options: VoiceOptions) {
   const [connection, setConnection] = useState<'idle' | 'connecting' | 'live'>('idle');
   const [capture, setCapture] = useState<'idle' | 'starting' | 'recording' | 'transcribing'>('idle');
   const [notice, setNotice] = useState('');
+  const [deskAudioReady, setDeskAudioReady] = useState(false);
   const [transcripts, setTranscripts] = useState<Record<string, Transcript[]>>({});
   const audio = useRef<AudioContext | undefined>(undefined);
   const link = useRef<LiveLink | undefined>(undefined);
   const command = useRef<Recording | undefined>(undefined);
+  const warmedCall = useRef<{
+    id: string; abort(): void; request: ReturnType<typeof authorizeLiveCall>;
+  } | undefined>(undefined);
+  const stopRinging = useRef<(() => void) | undefined>(undefined);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -33,6 +40,32 @@ export function useVoiceDesk(options: VoiceOptions) {
       .catch(() => { if (!abort.signal.aborted) setAvailability('offline'); });
     return () => abort.abort();
   }, []);
+
+  useEffect(() => {
+    if (!running || !waitingCallId || availability !== 'available') return;
+    const abort = new AbortController();
+    const request = authorizeLiveCall(waitingCallId, false, abort.signal);
+    // If the warm-up fails, the real answer action retries with a fresh URL.
+    void request.catch(() => {});
+    const warmed = { id: waitingCallId, abort: () => abort.abort(), request };
+    warmedCall.current = warmed;
+    return () => {
+      if (warmedCall.current === warmed) {
+        warmedCall.current = undefined;
+        warmed.abort();
+      }
+    };
+  }, [running, waitingCallId, availability]);
+
+  useEffect(() => {
+    if (!deskAudioReady || !running || !waitingCallId || activeCallId || capture !== 'idle' || audio.current?.state !== 'running') return;
+    const stop = ringPhone(audio.current);
+    stopRinging.current = stop;
+    return () => {
+      stop();
+      if (stopRinging.current === stop) stopRinging.current = undefined;
+    };
+  }, [deskAudioReady, running, waitingCallId, activeCallId, capture]);
 
   const disconnect = useCallback(() => {
     link.current?.close();
@@ -71,6 +104,17 @@ export function useVoiceDesk(options: VoiceOptions) {
     return audio.current;
   }
 
+  function enableDeskAudio() {
+    try {
+      const context = prepareAudio();
+      if (context.state === 'running') setDeskAudioReady(true);
+      else void context.resume().then(() => setDeskAudioReady(true)).catch(() => {});
+      if (context.audioWorklet) void prepareLiveMicrophone(context).catch(() => {});
+    } catch {
+      // The call queue remains usable if audio playback is unavailable.
+    }
+  }
+
   function connect(incidentId: string, resuming: boolean) {
     if (availability !== 'available' || link.current?.id === incidentId) return;
     disconnect();
@@ -81,13 +125,23 @@ export function useVoiceDesk(options: VoiceOptions) {
 
     try {
       const context = prepareAudio();
+      stopRinging.current?.();
+      liftReceiver(context);
+      const warmed = !resuming && warmedCall.current?.id === incidentId ? warmedCall.current : undefined;
+      if (warmed) warmedCall.current = undefined;
+      const fallback = new AbortController();
+      const authorization = warmed?.request.catch(error => {
+        if (fallback.signal.aborted) throw error;
+        return authorizeLiveCall(incidentId, resuming, fallback.signal);
+      });
       const live: LiveLink = { id: incidentId, close() {} };
       link.current = live;
       setConnection('connecting');
-      live.close = openLiveCall(context, incidentId, resuming, {
+      const closeSocket = openLiveCall(context, incidentId, resuming, {
         connected: () => { if (link.current === live) setConnection('live'); },
         failed: message => {
           if (link.current !== live) return;
+          live.close();
           link.current = undefined;
           setConnection('idle');
           setNotice(message);
@@ -105,7 +159,12 @@ export function useVoiceDesk(options: VoiceOptions) {
         learn: factId => {
           if (link.current === live && latest.current.activeCallId === incidentId) latest.current.onFact(incidentId, factId);
         },
-      });
+      }, authorization);
+      live.close = () => {
+        closeSocket();
+        fallback.abort();
+        warmed?.abort();
+      };
     } catch {
       disconnect();
       setNotice('This browser could not start live audio.');
@@ -142,6 +201,7 @@ export function useVoiceDesk(options: VoiceOptions) {
       },
     };
     command.current = recording;
+    stopRinging.current?.();
     setNotice('');
     setCapture('starting');
 
@@ -193,5 +253,5 @@ export function useVoiceDesk(options: VoiceOptions) {
     }
   }
 
-  return { availability, connection, capture, notice, transcripts, connect, disconnect, reset, toggleCommand };
+  return { availability, connection, capture, notice, transcripts, connect, disconnect, enableDeskAudio, reset, toggleCommand };
 }

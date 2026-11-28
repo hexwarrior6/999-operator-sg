@@ -1,6 +1,7 @@
 // The worklet batches microphone frames off the main thread before encoding.
 class VoiceMicrophoneProcessor extends AudioWorkletProcessor {
-  samples = new Float32Array(2048);
+  frameSize = Math.round(sampleRate * 0.02);
+  samples = new Float32Array(this.frameSize);
   used = 0;
 
   process(inputs) {
@@ -10,7 +11,7 @@ class VoiceMicrophoneProcessor extends AudioWorkletProcessor {
       this.samples[this.used++] = sample;
       if (this.used === this.samples.length) {
         this.port.postMessage(this.samples, [this.samples.buffer]);
-        this.samples = new Float32Array(2048);
+        this.samples = new Float32Array(this.frameSize);
         this.used = 0;
       }
     }

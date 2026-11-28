@@ -69,6 +69,7 @@ export default function DispatchConsole() {
   const voice = useVoiceDesk({
     running: active,
     activeCallId: activeCall?.id,
+    waitingCallId: waitingCalls[0]?.id,
     onOperator(text, incidentId): string | undefined {
       const result = voiceCommand(shift, text, incidentId ?? currentCase?.id);
       if (!result) return;
@@ -116,6 +117,7 @@ export default function DispatchConsole() {
   }
 
   function start() {
+    voice.enableDeskAudio();
     voice.reset();
     setPanel('calls');
     selectCase(undefined);
@@ -198,7 +200,7 @@ export default function DispatchConsole() {
                       <button key={incident.id} type="button" className="call-row" onClick={() => selectCase(incident.id)}
                         aria-pressed={incident.id === currentCase?.id}>
                         <span className={`channel ${scenario.channel === 999 ? 'police' : 'fire'}`}>{scenario.channel}</span>
-                        <span className="call-name"><strong>{incident.answered ? (liveVoice ? 'Answered call' : scenario.title) : isClosed(incident) ? 'Missed call' : 'Incoming call'}</strong><small>{incident.id} · {isClosed(incident) ? incidentLabels[incident.status] : incident.call}</small></span>
+                        <span className="call-name"><strong>{incident.answered ? (liveVoice ? 'Answered call' : scenario.title) : isClosed(incident) ? 'Missed call' : 'Incoming call'}</strong><small>{incident.id} · {isClosed(incident) ? incidentLabels[incident.status] : incident.call === 'queued' ? 'Ringing' : incident.call}</small></span>
                         {!isClosed(incident) && incident.responseAt === undefined && <span className={deadline(incident) - shift.time < 12 ? 'case-time urgent' : 'case-time'}>{clock(Math.max(0, deadline(incident) - shift.time))}</span>}
                       </button>
                     );
@@ -219,7 +221,7 @@ export default function DispatchConsole() {
                       <p className="panel-note" role="status">{voice.notice || (voice.connection === 'live'
                         ? 'Live microphone · Ask the caller a question or say “Dispatch F-06”.'
                         : voice.connection === 'connecting' ? 'Connecting live caller…'
-                        : 'Say “Answer call” or “Dispatch M-08”. Microphone audio is sent to ElevenLabs.')}</p>
+                        : 'Click Answer call to pick up directly, or say “Answer call” using Speak command. Microphone audio is sent to ElevenLabs.')}</p>
                     </>
                   ) : voice.availability === 'offline' ? <p className="panel-note">Live voice unavailable. Scripted training is active.</p> : null}
                 </div>

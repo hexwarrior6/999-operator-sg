@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { GET, POST } from '../app/api/voice/route';
 import { createShift, reduceShift } from '../game/shift';
 import { voiceCommand } from '../game/voice-commands';
-import { openLiveCall } from './live-call';
+import { openLiveCall, prepareLiveMicrophone } from './live-call';
 import { audioFormat, decodeOutput, encodeInput } from './voice-audio';
 
 test('voice answers a queued call, requires learned location, and dispatches through the reducer', () => {
@@ -103,6 +103,11 @@ test('live socket streams microphone frames and accepts only the current callerâ
   let socket: FakeSocket | undefined;
   let processor: FakeWorklet | undefined;
   let connected = false;
+  let moduleLoads = 0;
+  let signingStarted = false;
+  type FakeStream = { getTracks(): { stop(): void }[] };
+  let grantMicrophone: (stream: FakeStream) => void = () => {};
+  const microphone = new Promise<FakeStream>(resolve => { grantMicrophone = resolve; });
 
   class FakeSocket extends EventTarget {
     static OPEN = 1;
@@ -128,9 +133,7 @@ test('live socket streams microphone frames and accepts only the current callerâ
   const globals = {
     WebSocket: FakeSocket,
     AudioWorkletNode: FakeWorklet,
-    navigator: { mediaDevices: { getUserMedia: async () => ({
-      getTracks: () => [{ stop() { microphoneStopped = true; } }],
-    }) } },
+    navigator: { mediaDevices: { getUserMedia: () => microphone } },
   };
   for (const [key, value] of Object.entries(globals)) {
     const descriptor = Object.getOwnPropertyDescriptor(globalThis, key);
@@ -140,15 +143,19 @@ test('live socket streams microphone frames and accepts only the current callerâ
       else Reflect.deleteProperty(globalThis, key);
     });
   }
-  t.mock.method(globalThis, 'fetch', async () => Response.json({
-    signedUrl: 'wss://api.elevenlabs.io/v1/convai/conversation',
-    prompt: 'Caller only', firstMessage: 'Hello?', factIds: ['location'],
-  }));
+  t.mock.method(globalThis, 'fetch', async () => {
+    signingStarted = true;
+    return Response.json({
+      signedUrl: 'wss://api.elevenlabs.io/v1/convai/conversation',
+      prompt: 'Caller only', firstMessage: 'Hello?', factIds: ['location'],
+    });
+  });
   const context = {
     sampleRate: 16000,
-    audioWorklet: { async addModule() {} },
+    audioWorklet: { async addModule() { moduleLoads++; } },
     createMediaStreamSource: () => ({ connect: (target: FakeWorklet) => target, disconnect() {} }),
   } as unknown as AudioContext;
+  await prepareLiveMicrophone(context);
   const close = openLiveCall(context, 'F-101', false, {
     connected() { connected = true; },
     transcript: (speaker, text) => transcripts.push(`${speaker}: ${text}`),
@@ -156,7 +163,11 @@ test('live socket streams microphone frames and accepts only the current callerâ
     failed: message => failures.push(message),
   });
   t.after(close);
+  equal(signingStarted, true);
+  equal(Boolean(socket), false);
+  grantMicrophone({ getTracks: () => [{ stop() { microphoneStopped = true; } }] });
   await new Promise<void>(resolve => setImmediate(resolve));
+  equal(moduleLoads, 1);
   if (!socket) throw new Error('Expected a live socket.');
   socket.dispatchEvent(new Event('open'));
   equal(sent[0].type, 'conversation_initiation_client_data');
