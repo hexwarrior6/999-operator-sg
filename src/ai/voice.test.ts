@@ -98,6 +98,8 @@ test('live socket streams microphone frames and accepts only the current callerâ
   const sent: Record<string, unknown>[] = [];
   const transcripts: string[] = [];
   const learned: string[] = [];
+  const drafts: string[] = [];
+  const speaking: boolean[] = [];
   const failures: string[] = [];
   let microphoneStopped = false;
   let socket: FakeSocket | undefined;
@@ -105,6 +107,7 @@ test('live socket streams microphone frames and accepts only the current callerâ
   let connected = false;
   let moduleLoads = 0;
   let signingStarted = false;
+  let audioStops = 0;
   type FakeStream = { getTracks(): { stop(): void }[] };
   let grantMicrophone: (stream: FakeStream) => void = () => {};
   const microphone = new Promise<FakeStream>(resolve => { grantMicrophone = resolve; });
@@ -147,18 +150,23 @@ test('live socket streams microphone frames and accepts only the current callerâ
     signingStarted = true;
     return Response.json({
       signedUrl: 'wss://api.elevenlabs.io/v1/convai/conversation',
-      prompt: 'Caller only', firstMessage: 'Hello?', factIds: ['location'],
+      prompt: 'Caller only', firstMessage: 'Hello?', factIds: ['location'], voiceId: 'test-voice',
     });
   });
   const context = {
+    currentTime: 0,
     sampleRate: 16000,
     audioWorklet: { async addModule() { moduleLoads++; } },
     createMediaStreamSource: () => ({ connect: (target: FakeWorklet) => target, disconnect() {} }),
+    createBuffer: () => ({ copyToChannel() {}, duration: 0.25 }),
+    createBufferSource: () => ({ connect() {}, start() {}, stop() { audioStops++; }, disconnect() {} }),
   } as unknown as AudioContext;
   await prepareLiveMicrophone(context);
-  const close = openLiveCall(context, 'F-101', false, {
+  const { close, allowInterrupt } = openLiveCall(context, 'F-101', false, {
     connected() { connected = true; },
     transcript: (speaker, text) => transcripts.push(`${speaker}: ${text}`),
+    callerDraft: text => drafts.push(text),
+    callerSpeaking: value => speaking.push(value),
     learn: id => learned.push(id),
     failed: message => failures.push(message),
   });
@@ -171,12 +179,17 @@ test('live socket streams microphone frames and accepts only the current callerâ
   if (!socket) throw new Error('Expected a live socket.');
   socket.dispatchEvent(new Event('open'));
   equal(sent[0].type, 'conversation_initiation_client_data');
+  deepStrictEqual((sent[0].conversation_config_override as Record<string, unknown>).tts, { voice_id: 'test-voice' });
   socket.receive({ type: 'conversation_initiation_metadata' });
   ok(connected && processor);
   processor.port.onmessage({ data: Float32Array.from([0.5, 0, -0.5]) });
   equal(typeof sent[1].user_audio_chunk, 'string');
 
   socket.receive({ type: 'user_transcript', user_transcription_event: { user_transcript: 'Where are you?' } });
+  socket.receive({ type: 'agent_chat_response_part', text_response_part: { type: 'start', response_id: 'turn1', text: '' } });
+  socket.receive({ type: 'agent_chat_response_part', text_response_part: { type: 'delta', response_id: 'turn1', text: 'At ' } });
+  socket.receive({ type: 'agent_chat_response_part', text_response_part: { type: 'delta', response_id: 'turn1', text: 'Maple Court.' } });
+  deepStrictEqual(drafts, ['', 'At ', 'At Maple Court.']);
   socket.receive({ type: 'agent_response', agent_response_event: { agent_response: 'At Maple Court.' } });
   deepStrictEqual(transcripts, ['operator: Where are you?', 'caller: At Maple Court.']);
   for (const [toolName, factId] of [['record_fact', 'location'], ['record_fact', 'hidden'], ['dispatch', 'location']]) {
@@ -186,6 +199,21 @@ test('live socket streams microphone frames and accepts only the current callerâ
   }
   deepStrictEqual(learned, ['location']);
   deepStrictEqual(sent.slice(2).map(event => event.is_error), [false, true, true]);
+
+  socket.receive({ type: 'audio', audio_event: { audio_base_64: 'AAABAA==' } });
+  deepStrictEqual(speaking, [true]);
+  processor.port.onmessage({ data: Float32Array.from([0.5, 0, -0.5]) });
+  const protectedAudio = sent.at(-1)?.user_audio_chunk;
+  equal(Buffer.from(String(protectedAudio), 'base64').every(byte => byte === 0), true);
+  socket.receive({ type: 'interruption' });
+  equal(audioStops, 0);
+  allowInterrupt();
+  processor.port.onmessage({ data: Float32Array.from([0.5, 0, -0.5]) });
+  const intentionalAudio = sent.at(-1)?.user_audio_chunk;
+  equal(Buffer.from(String(intentionalAudio), 'base64').some(byte => byte !== 0), true);
+  socket.receive({ type: 'interruption' });
+  equal(audioStops, 1);
+  deepStrictEqual(speaking, [true, false]);
   close();
   ok(microphoneStopped);
   equal(socket.readyState, FakeSocket.CLOSING);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useReducer, useState } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { scenarios } from '../data/shift-one';
 import { createShift, deadline, isClosed, reduceShift, scenarioFor, SHIFT_SECONDS, unitNames } from '../game/shift';
 import type { IncidentStatus, UnitStatus } from '../game/types';
@@ -31,6 +31,8 @@ export default function DispatchConsole() {
   const [panel, setPanel] = useState<'map' | 'calls' | 'fleet' | 'log'>('map');
   const [fullscreen, setFullscreen] = useState(false);
   const [canFullscreen, setCanFullscreen] = useState(false);
+  const transcriptPane = useRef<HTMLDivElement>(null);
+  const followTranscript = useRef(true);
 
   useEffect(() => {
     if (shift.phase !== 'running') return;
@@ -66,6 +68,11 @@ export default function DispatchConsole() {
   const available = shift.units.filter(unit => unit.status === 'available').length;
   const waitingCalls = shift.incidents.filter(incident => incident.call === 'queued');
   const activeCall = shift.incidents.find(incident => incident.call === 'active');
+  const queue = [
+    { label: 'Incoming', cases: waitingCalls },
+    { label: 'In progress', cases: shift.incidents.filter(item => item.call !== 'queued' && !isClosed(item)) },
+    { label: 'Closed', cases: shift.incidents.filter(isClosed) },
+  ];
   const voice = useVoiceDesk({
     running: active,
     activeCallId: activeCall?.id,
@@ -93,6 +100,17 @@ export default function DispatchConsole() {
     },
   });
   const liveVoice = voice.availability === 'available';
+  const viewingLiveLine = currentCase?.id === activeCall?.id && Boolean(activeCall);
+  const lineLabel = voice.connection === 'connecting' ? 'Connecting'
+    : voice.connection !== 'live' ? 'Line idle'
+    : voice.interruptAllowed ? 'Microphone open'
+    : voice.callerSpeaking ? 'Caller speaking' : 'Listening';
+
+  useLayoutEffect(() => { followTranscript.current = true; }, [currentCase?.id]);
+  useLayoutEffect(() => {
+    const pane = transcriptPane.current;
+    if (pane && followTranscript.current) pane.scrollTop = pane.scrollHeight;
+  }, [currentCase?.id, currentCase?.answers, voice.transcripts, voice.callerDraft]);
 
   function answerCall(id: string): void {
     const incident = shift.incidents.find(item => item.id === id);
@@ -128,7 +146,7 @@ export default function DispatchConsole() {
   }
 
   return (
-    <div className="console" data-panel={ready || finished ? 'map' : panel}>
+    <div className="console" data-workstation={!ready && !finished} data-panel={ready || finished ? 'map' : panel}>
       <header className="masthead">
         <div className="masthead-inner">
           <div className="brand">
@@ -191,22 +209,33 @@ export default function DispatchConsole() {
 
           {!ready && !finished && <>
             <section className="panel calls-panel" id="calls-panel" aria-labelledby="calls-heading">
-              <div className="panel-heading"><h2 id="calls-heading">Call desk</h2><span className="panel-note">999 / 995</span></div>
+              <div className="panel-heading"><h2 id="calls-heading">Incident desk</h2><span className="panel-note">999 / 995</span></div>
               <div className="panel-scroll" tabIndex={0} role="region" aria-label="Call queue and conversation">
                 <div className="call-list" aria-label="Incident queue">
-                  {shift.incidents.map(incident => {
-                    const scenario = scenarioFor(incident.id);
-                    return (
-                      <button key={incident.id} type="button" className="call-row" onClick={() => selectCase(incident.id)}
-                        aria-pressed={incident.id === currentCase?.id}>
-                        <span className={`channel ${scenario.channel === 999 ? 'police' : 'fire'}`}>{scenario.channel}</span>
-                        <span className="call-name"><strong>{incident.answered ? (liveVoice ? 'Answered call' : scenario.title) : isClosed(incident) ? 'Missed call' : 'Incoming call'}</strong><small>{incident.id} · {isClosed(incident) ? incidentLabels[incident.status] : incident.call === 'queued' ? 'Ringing' : incident.call}</small></span>
-                        {!isClosed(incident) && incident.responseAt === undefined && <span className={deadline(incident) - shift.time < 12 ? 'case-time urgent' : 'case-time'}>{clock(Math.max(0, deadline(incident) - shift.time))}</span>}
-                      </button>
-                    );
-                  })}
+                  {queue.filter(group => group.cases.length > 0).map(group => (
+                    <section key={group.label} aria-label={group.label}>
+                      <h3 className="queue-label">{group.label} <span>{group.cases.length}</span></h3>
+                      {group.cases.map(incident => {
+                        const scenario = scenarioFor(incident.id);
+                        const status = isClosed(incident) ? incidentLabels[incident.status]
+                          : incident.call === 'queued' ? 'Ringing'
+                          : incident.call === 'active' ? 'On line'
+                          : incident.call === 'held' ? 'On hold'
+                          : incident.status === 'located' ? 'Dispatch pending' : incidentLabels[incident.status];
+                        return (
+                          <button key={incident.id} type="button" className="call-row" data-call={incident.call} onClick={() => selectCase(incident.id)}
+                            aria-pressed={incident.id === currentCase?.id}>
+                            <span className={`channel ${scenario.channel === 999 ? 'police' : 'fire'}`}>{scenario.channel}</span>
+                            <span className="call-name"><strong>{incident.id} <small>{status}</small></strong>
+                              <small>{incident.located ? scenario.location.label : isClosed(incident) ? 'Address unconfirmed' : 'Awaiting address'}</small></span>
+                            {!isClosed(incident) && incident.responseAt === undefined && <span className={deadline(incident) - shift.time < 12 ? 'case-time urgent' : 'case-time'}>{clock(Math.max(0, deadline(incident) - shift.time))}</span>}
+                          </button>
+                        );
+                      })}
+                    </section>
+                  ))}
                 </div>
-                <div className="call-actions">
+                <div className="call-actions line-controls">
                   {liveVoice ? (
                     <>
                       {voice.connection === 'idle' && (
@@ -218,10 +247,14 @@ export default function DispatchConsole() {
                             : voice.capture === 'starting' ? 'Opening microphone…' : 'Speak command'}
                         </button>
                       )}
-                      <p className="panel-note" role="status">{voice.notice || (voice.connection === 'live'
-                        ? 'Live microphone · Ask the caller a question or say “Dispatch F-06”.'
-                        : voice.connection === 'connecting' ? 'Connecting live caller…'
-                        : 'Click Answer call to pick up directly, or say “Answer call” using Speak command. Microphone audio is sent to ElevenLabs.')}</p>
+                      <div className="line-meter" data-speaking={voice.callerSpeaking}>
+                        <span aria-hidden="true"><i /><i /><i /><i /><i /></span>
+                        <strong>{lineLabel}</strong>
+                        {activeCall && !viewingLiveLine && <button className="button" type="button" onClick={() => selectCase(activeCall.id)}>Open {activeCall.id}</button>}
+                      </div>
+                      <p role="status">{voice.notice || (voice.connection === 'live'
+                        ? voice.callerSpeaking && !voice.interruptAllowed ? 'Microphone protected while the caller speaks.' : 'Ask a question or give a dispatch command.'
+                        : voice.connection === 'connecting' ? '' : 'Voice uses your microphone and sends audio to ElevenLabs.')}</p>
                     </>
                   ) : voice.availability === 'offline' ? <p className="panel-note">Live voice unavailable. Scripted training is active.</p> : null}
                 </div>
@@ -229,17 +262,21 @@ export default function DispatchConsole() {
                   <div className="call-detail">
                     <div className="case-heading">
                       <h3>{currentCase.answered && !liveVoice ? currentScenario.caller.name : currentCase.id}</h3>
-                      <span>{currentCase.answered ? (liveVoice ? 'Caller' : currentScenario.caller.personality) : isClosed(currentCase) ? 'Missed caller' : 'Incoming caller'}</span>
+                      <span>{currentCase.located ? currentScenario.location.label : 'Address unconfirmed'}</span>
                     </div>
                     {(currentCase.call === 'queued' || currentCase.call === 'held') && !isClosed(currentCase) && (
                       <button className="button primary full" type="button" disabled={!active || voice.availability === 'checking'}
                         onClick={() => answerCall(currentCase.id)}>{currentCase.call === 'queued' ? 'Answer call' : 'Resume call'}</button>
                     )}
                     {currentCase.call !== 'queued' && (
-                      <div className="transcript" aria-label="Call transcript">
+                      <div className="transcript" role="log" aria-label="Call transcript" tabIndex={0} ref={transcriptPane}
+                        onScroll={({ currentTarget: pane }) => { followTranscript.current = pane.scrollHeight - pane.clientHeight - pane.scrollTop < 24; }}>
                         {liveVoice ? voice.transcripts[currentCase.id]?.map(({ speaker, text }, index) => (
-                          <div className="exchange" key={index}><small>{speaker === 'operator' ? 'You' : 'Caller'}</small><p>{text}</p></div>
+                          <div className="exchange" data-speaker={speaker} key={index}><small>{speaker === 'operator' ? 'Operator' : 'Caller'}</small><p>{text}</p></div>
                         )) : currentCase.answered && <p>{currentScenario.caller.opening}</p>}
+                        {liveVoice && viewingLiveLine && voice.callerDraft && (
+                          <div className="exchange caller-draft" data-speaker="caller" aria-hidden="true"><small>Caller</small><p>{voice.callerDraft}</p></div>
+                        )}
                         {!liveVoice && currentCase.answers.map(id => {
                           const question = currentScenario.questions.find(item => item.id === id);
                           return question && <div className="exchange" key={id}><small>{question.prompt}</small><p>{question.reply}</p></div>;
@@ -249,6 +286,10 @@ export default function DispatchConsole() {
                     )}
                     {currentCase.call === 'active' && (
                       <div className="call-actions">
+                        {liveVoice && voice.callerSpeaking && (
+                          <button className="button interrupt" type="button" disabled={!active || voice.interruptAllowed}
+                            onClick={voice.allowInterrupt}>{voice.interruptAllowed ? 'Microphone open' : 'Interrupt caller'}</button>
+                        )}
                         {liveVoice && voice.connection === 'idle' && (
                           <button className="button question" type="button" disabled={!active}
                             onClick={() => voice.connect(currentCase.id, Boolean(voice.transcripts[currentCase.id]?.length))}>Connect live caller</button>
@@ -262,6 +303,15 @@ export default function DispatchConsole() {
                           <button className="button" type="button" disabled={!active} onClick={() => { voice.disconnect(); send({ type: 'end', id: currentCase.id }); }}>End call</button>
                         </div>
                       </div>
+                    )}
+                    {currentCase.answers.length > 0 && (
+                      <details className="incident-notes">
+                        <summary>Confirmed details ({currentCase.answers.length})</summary>
+                        <ul>{currentScenario.facts.filter(fact => currentCase.answers.includes(fact.id)).map(fact => <li key={fact.id}>{fact.text}</li>)}</ul>
+                      </details>
+                    )}
+                    {(isClosed(currentCase) || currentCase.call === 'ended') && waitingCalls[0] && (
+                      <button className="button full next-call" type="button" onClick={() => selectCase(waitingCalls[0].id)}>View next incoming call</button>
                     )}
                   </div>
                 )}

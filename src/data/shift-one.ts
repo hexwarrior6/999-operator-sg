@@ -6,6 +6,7 @@ export type ShiftScenario = Scenario & {
   title: string;
   arrival: number;
   questions: Question[];
+  delivery: { voiceId: string; direction: string };
 };
 
 export const scenarios: ShiftScenario[] = [
@@ -13,6 +14,7 @@ export const scenarios: ShiftScenario[] = [
     id: 'F-101', title: 'Smoke at a housing block', arrival: 0, category: 'fire', channel: 995,
     location: { label: 'Toa Payoh · Maple Court', position: positionAt(103.8505, 1.3349) },
     caller: { name: 'Nur Aina', personality: 'Worried neighbour', opening: 'There’s smoke coming out into the corridor. I’m on the phone from downstairs.' },
+    delivery: { voiceId: 'cgSgspJ2msm6clMCkdW9', direction: 'Sound frightened and slightly out of breath. Use clipped phrases at first. Slow down and say the address clearly when asked.' },
     facts: [
       { id: 'location', text: 'Maple Court in Toa Payoh, east lobby.', essential: true },
       { id: 'smoke', text: 'Smoke is coming from one flat into the corridor.', essential: true },
@@ -29,6 +31,7 @@ export const scenarios: ShiftScenario[] = [
     id: 'M-102', title: 'Passenger collapsed', arrival: 28, category: 'medical', channel: 995,
     location: { label: 'Tampines · East Junction concourse', position: positionAt(103.9452, 1.3531) },
     caller: { name: 'Dev Shah', personality: 'Station attendant', opening: 'A passenger just fell near the exit. I’m with them now.' },
+    delivery: { voiceId: 'cjVigY5qzO86Huf0OWal', direction: 'Sound focused and controlled. Give observations in short, precise phrases, with quiet urgency when describing the passenger.' },
     facts: [
       { id: 'location', text: 'East Junction concourse in Tampines, beside the fare gates.', essential: true },
       { id: 'condition', text: 'Passenger is awake but too weak to stand.', essential: true },
@@ -45,6 +48,7 @@ export const scenarios: ShiftScenario[] = [
     id: 'P-103', title: 'Disturbance at a hawker centre', arrival: 57, category: 'public_safety', channel: 999,
     location: { label: 'Jurong East · Lantern Market', position: positionAt(103.7428, 1.3331) },
     caller: { name: 'Mei Tan', personality: 'Market supervisor', opening: 'An argument has stopped service in part of the food hall. The crowd is getting bigger.' },
+    delivery: { voiceId: 'Xb7hH8MSUJpSbSDYk0k2', direction: 'Sound firm and a little frustrated, as if trying to keep the crowd under control. Stress the entrance and say clearly when an injury is unconfirmed.' },
     facts: [
       { id: 'location', text: 'Lantern Market in Jurong East, west entrance.', essential: true },
       { id: 'situation', text: 'Two people are arguing and blocking the central aisle.', essential: true },

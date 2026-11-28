@@ -34,7 +34,7 @@ export async function voiceRequest<T>(body: BodyInit, signal: AbortSignal) {
   return data as T;
 }
 
-type CallConfig = { signedUrl: string; prompt: string; firstMessage: string; factIds: string[] };
+type CallConfig = { signedUrl: string; prompt: string; firstMessage: string; factIds: string[]; voiceId: string };
 export function authorizeLiveCall(incidentId: string, resuming: boolean, signal: AbortSignal) {
   return voiceRequest<CallConfig>(JSON.stringify({ incidentId, resuming }), signal);
 }
@@ -43,6 +43,8 @@ export type Speaker = 'operator' | 'caller';
 type CallCallbacks = {
   connected(): void;
   transcript(speaker: Speaker, text: string): void;
+  callerDraft?(text: string): void;
+  callerSpeaking?(speaking: boolean): void;
   learn(factId: string): void;
   failed(message: string): void;
 };
@@ -60,6 +62,23 @@ export function openLiveCall(
   let socket: WebSocket | undefined;
   let outputFormat = audioFormat('pcm_16000');
   let timeout: ReturnType<typeof setTimeout> | undefined;
+  let echoUntil = 0;
+  let speaking = false;
+  let interruptionAllowed = false;
+  let draft = '';
+  let responseId: string | undefined;
+  const quietFrames = new Float32Array(Math.round(context.sampleRate * 0.02));
+
+  function setSpeaking(value: boolean) {
+    if (speaking === value) return;
+    speaking = value;
+    if (!value) interruptionAllowed = false;
+    events.callerSpeaking?.(value);
+  }
+
+  function micProtected() {
+    return !interruptionAllowed && (speaking || context.currentTime < echoUntil);
+  }
 
   function stopAudio() {
     for (const node of playback) {
@@ -68,6 +87,8 @@ export function openLiveCall(
     }
     playback.clear();
     playbackAt = 0;
+    echoUntil = 0;
+    setSpeaking(false);
   }
 
   function close() {
@@ -114,6 +135,7 @@ export function openLiveCall(
           type: 'conversation_initiation_client_data',
           conversation_config_override: {
             agent: { first_message: info.firstMessage, prompt: { prompt: info.prompt } },
+            ...(info.voiceId ? { tts: { voice_id: info.voiceId } } : {}),
           },
         });
       });
@@ -133,7 +155,8 @@ export function openLiveCall(
               worklet = new AudioWorkletNode(context, 'voice-microphone', { channelCount: 1 });
               worklet.port.onmessage = ({ data: samples }: MessageEvent<Float32Array>) => {
                 if (connection.readyState === WebSocket.OPEN && connection.bufferedAmount < 256_000) {
-                  send({ user_audio_chunk: encodeInput(samples, context.sampleRate, inputFormat) });
+                  const input = micProtected() ? quietFrames : samples;
+                  send({ user_audio_chunk: encodeInput(input, context.sampleRate, inputFormat) });
                 }
               };
               microphoneNode.connect(worklet).connect(context.destination);
@@ -145,8 +168,22 @@ export function openLiveCall(
               events.transcript('operator', message.user_transcription_event?.user_transcript);
               break;
             case 'agent_response':
+              draft = '';
+              responseId = undefined;
               events.transcript('caller', message.agent_response_event?.agent_response);
               break;
+            case 'agent_chat_response_part': {
+              const part = message.text_response_part;
+              if (typeof part?.response_id !== 'string') break;
+              if (part.type === 'start') {
+                responseId = part.response_id;
+                draft = typeof part.text === 'string' ? part.text : '';
+              } else if (part.type === 'delta' && part.response_id === responseId && typeof part.text === 'string') {
+                draft += part.text;
+              } else break;
+              events.callerDraft?.(draft);
+              break;
+            }
             case 'client_tool_call': {
               const call = message.client_tool_call;
               if (typeof call?.tool_call_id !== 'string') break;
@@ -173,15 +210,23 @@ export function openLiveCall(
               const now = Math.max(context.currentTime + 0.025, playbackAt);
               node.start(now);
               playbackAt = now + buffer.duration;
+              echoUntil = playbackAt + 0.16;
               playback.add(node);
+              setSpeaking(true);
               node.onended = () => {
                 playback.delete(node);
                 node.disconnect();
+                if (!playback.size) setSpeaking(false);
               };
               break;
             }
             case 'interruption':
-              stopAudio();
+              if (!micProtected()) {
+                draft = '';
+                responseId = undefined;
+                events.callerDraft?.('');
+                stopAudio();
+              }
               break;
             case 'ping':
               send({ type: 'pong', event_id: message.ping_event?.event_id });
@@ -203,5 +248,5 @@ export function openLiveCall(
   }
 
   void connect();
-  return close;
+  return { close, allowInterrupt() { if (speaking) interruptionAllowed = true; } };
 }

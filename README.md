@@ -28,12 +28,14 @@ Open http://localhost:3000 and select **Start shift**. Answer each call and ask 
 
 ## Live voice setup
 
-1. Configure an ElevenLabs Conversational Agent with **System prompt** and **First message** overrides enabled. Select PCM 16 kHz or μ-law 8 kHz for the live audio formats.
+1. Enable the **System prompt**, **First message**, and **Voice ID** overrides on the ElevenLabs Conversational Agent. Select PCM 16 kHz or μ-law 8 kHz and include `agent_chat_response_part` among its client events for streaming captions.
 2. Add an agent **Client** tool named `record_fact`. Give it a required string parameter named `fact_id`, described as the exact ID of a fact the caller just told the operator. Enable the tool's response so the console can acknowledge whether it recorded the fact.
 3. Set `ELEVENLABS_API_KEY` and `ELEVENLABS_AGENT_ID` in `.env.local` on the Next.js server, then restart the game. The key needs access to conversational agents and Scribe speech-to-text.
 4. Open the game over localhost or HTTPS. In **Call desk**, select **Speak command**, say “Answer next call”, then select **Send voice command**. The caller speaks over the live connection. Ask “Where exactly are you?” and wait for the location to be confirmed. Say “Dispatch F-06” or “Send an ambulance to the scene”. Use “Hold the call” or “Hang up” to stop the live line.
 
 The voice shift starts at 0.5× so there is time for spoken responses. Each dispatch command sends one available unit. A named unit uses its ID, and a vehicle type selects the nearest available match. Audio is sent to ElevenLabs. The console displays both sides of the conversation and keeps the transcript only for the current shift. Use the Next.js server for this mode. Caller Lab remains available separately for comparing ElevenLabs and InWorld voices.
+
+While the caller is speaking, the microphone is protected from playback echo and background noise. Select **Interrupt caller** to open the microphone and speak over the caller deliberately.
 
 ## Stack
 

@@ -403,3 +403,83 @@ html, body { margin: 0; block-size: 100%; overscroll-behavior: none; }
   .speed-control span { min-inline-size: 2.5rem; min-block-size: 44px; }
   .map-tools .button, .map-pin { inline-size: 44px; }
 }
+
+/* Dispatch workstation */
+.calls-panel .panel-heading, .fleet-panel .panel-heading {
+  background: #1a2a3a;
+  min-block-size: 3rem;
+}
+.queue-label {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: .34rem .75rem; background: #0e1924; color: #afc0ce;
+  font: 650 .68rem/1.3 var(--mono); letter-spacing: .07em; text-transform: uppercase;
+}
+.queue-label span { color: var(--accent); }
+.call-list .call-row { inline-size: 100%; padding-inline: .75rem; }
+.call-name strong { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .5rem; font-family: var(--mono); }
+.call-name strong small { color: #c5d4df; font-weight: 550; }
+.call-row[data-call="queued"] .call-name strong small { color: var(--accent); }
+.call-row[data-call="active"] .call-name strong small { color: var(--ambulance-color); }
+.line-controls {
+  padding: .58rem .75rem; border-block-end: 1px solid #41566b; background: #102131;
+  color: #b8c8d5; font-size: .76rem;
+}
+.line-controls p:empty { display: none; }
+.line-meter { display: flex; align-items: center; gap: .5rem; min-block-size: 1.5rem; }
+.line-meter strong { color: #dce9f0; font: 650 .72rem/1.3 var(--mono); letter-spacing: .03em; }
+.line-meter > span { display: flex; align-items: center; gap: 3px; block-size: .9rem; color: #8fa5b3; }
+.line-meter .button { margin-inline-start: auto; min-block-size: 31px; padding: .25rem .5rem; }
+.line-meter i { width: 2px; height: 4px; background: currentColor; }
+.line-meter[data-speaking="true"] > span { color: var(--ambulance-color); }
+.line-meter[data-speaking="true"] i { animation: line-meter .6s ease-in-out infinite alternate; }
+.line-meter[data-speaking="true"] i:nth-child(2n) { animation-delay: -.2s; }
+.line-meter[data-speaking="true"] i:nth-child(3n) { animation-delay: -.4s; }
+@keyframes line-meter { to { transform: scaleY(3); } }
+@media (prefers-reduced-motion: reduce) {
+  .line-meter[data-speaking="true"] i { animation: none; }
+}
+.calls-panel .call-detail { background: #142130; }
+.call-detail .case-heading {
+  display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap;
+  column-gap: .45rem; margin-block-end: .52rem;
+}
+.case-heading h3 { font: 750 1.05rem/1.2 var(--mono); }
+.case-heading span { color: #b7c7d4; }
+.calls-panel .transcript {
+  min-block-size: 3.1rem; max-block-size: clamp(7.5rem, 24dvh, 18rem);
+  overflow-y: auto; overscroll-behavior: contain; align-content: start; scrollbar-width: thin;
+  padding: .65rem; background: #0e1923; border: 1px solid #354a5e;
+}
+.calls-panel .transcript:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.calls-panel .exchange { border-inline-start: 2px solid #667d91; }
+.calls-panel .exchange[data-speaker="caller"] { border-color: #d3a46e; }
+.calls-panel .exchange[data-speaker="operator"] small { color: #9dc8f0; }
+.caller-draft p::after {
+  content: ""; display: inline-block; width: .4em; height: .75em;
+  margin-inline-start: .25em; background: var(--accent);
+}
+.button.interrupt:not(:disabled) { color: var(--accent); border-color: #9c774f; }
+.incident-notes { margin-block-start: .7rem; border-block-start: 1px solid #41566b; padding-block-start: .55rem; }
+.incident-notes summary { color: #d0dce5; cursor: pointer; font-size: .78rem; }
+.incident-notes ul { margin: .35rem 0 0; padding-inline-start: 1.1rem; font-size: .77rem; color: #b8c8d5; }
+.next-call { margin-block-start: .65rem; }
+
+@media (min-width: 64rem) {
+  .console[data-workstation="true"] .console-grid {
+    display: grid;
+    grid-template-columns: minmax(18.5rem, 1.15fr) minmax(23rem, 2.4fr) minmax(13.5rem, .8fr);
+    grid-template-areas: "calls map fleet";
+    background: #0e1923;
+  }
+  .console[data-workstation="true"] .map-panel { grid-area: map; position: relative; min-inline-size: 0; }
+  .console[data-workstation="true"] :is(.calls-panel, .fleet-panel) {
+    position: relative; inset: auto; inline-size: auto; min-inline-size: 0; max-block-size: none;
+    display: grid; border-radius: 0; box-shadow: none;
+  }
+  .console[data-workstation="true"] .calls-panel { grid-area: calls; border-width: 0 1px 0 0; }
+  .console[data-workstation="true"] .fleet-panel { grid-area: fleet; border-width: 0 0 0 1px; }
+  .console[data-workstation="true"] .panel-nav button[aria-pressed] { display: none; }
+}
+@media (max-width: 36rem) {
+  .line-meter .button { min-block-size: 40px; }
+}

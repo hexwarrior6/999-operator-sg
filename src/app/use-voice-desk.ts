@@ -3,7 +3,7 @@ import { authorizeLiveCall, getMicrophone, openLiveCall, prepareLiveMicrophone, 
 import { liftReceiver, ringPhone } from '../ai/phone-audio';
 
 type Transcript = { speaker: Speaker; text: string };
-type LiveLink = { id: string; close(): void };
+type LiveLink = { id: string; close(): void; allowInterrupt(): void };
 type Recording = { stop(): void; cancel(): void };
 type VoiceOptions = {
   running: boolean;
@@ -24,6 +24,9 @@ export function useVoiceDesk(options: VoiceOptions) {
   const [notice, setNotice] = useState('');
   const [deskAudioReady, setDeskAudioReady] = useState(false);
   const [transcripts, setTranscripts] = useState<Record<string, Transcript[]>>({});
+  const [callerDraft, setCallerDraft] = useState('');
+  const [callerSpeaking, setCallerSpeaking] = useState(false);
+  const [interruptAllowed, setInterruptAllowed] = useState(false);
   const audio = useRef<AudioContext | undefined>(undefined);
   const link = useRef<LiveLink | undefined>(undefined);
   const command = useRef<Recording | undefined>(undefined);
@@ -71,6 +74,9 @@ export function useVoiceDesk(options: VoiceOptions) {
     link.current?.close();
     link.current = undefined;
     setConnection('idle');
+    setCallerDraft('');
+    setCallerSpeaking(false);
+    setInterruptAllowed(false);
   }, []);
 
   useEffect(() => {
@@ -134,20 +140,23 @@ export function useVoiceDesk(options: VoiceOptions) {
         if (fallback.signal.aborted) throw error;
         return authorizeLiveCall(incidentId, resuming, fallback.signal);
       });
-      const live: LiveLink = { id: incidentId, close() {} };
+      const live: LiveLink = { id: incidentId, close() {}, allowInterrupt() {} };
       link.current = live;
       setConnection('connecting');
-      const closeSocket = openLiveCall(context, incidentId, resuming, {
+      const socket = openLiveCall(context, incidentId, resuming, {
         connected: () => { if (link.current === live) setConnection('live'); },
         failed: message => {
           if (link.current !== live) return;
           live.close();
           link.current = undefined;
           setConnection('idle');
+          setCallerDraft('');
           setNotice(message);
         },
         transcript: (speaker, text) => {
-          if (link.current !== live || latest.current.activeCallId !== incidentId || typeof text !== 'string' || !text.trim()) return;
+          if (link.current !== live || latest.current.activeCallId !== incidentId) return;
+          if (speaker === 'caller') setCallerDraft('');
+          if (typeof text !== 'string' || !text.trim()) return;
           setTranscripts(previous => ({
             ...previous, [incidentId]: [...(previous[incidentId] ?? []), { speaker, text: text.trim() }],
           }));
@@ -156,15 +165,22 @@ export function useVoiceDesk(options: VoiceOptions) {
             if (result) setNotice(result);
           }
         },
+        callerDraft: text => { if (link.current === live) setCallerDraft(text); },
+        callerSpeaking: speaking => {
+          if (link.current !== live) return;
+          setCallerSpeaking(speaking);
+          if (!speaking) setInterruptAllowed(false);
+        },
         learn: factId => {
           if (link.current === live && latest.current.activeCallId === incidentId) latest.current.onFact(incidentId, factId);
         },
       }, authorization);
       live.close = () => {
-        closeSocket();
+        socket.close();
         fallback.abort();
         warmed?.abort();
       };
+      live.allowInterrupt = socket.allowInterrupt;
     } catch {
       disconnect();
       setNotice('This browser could not start live audio.');
@@ -253,5 +269,14 @@ export function useVoiceDesk(options: VoiceOptions) {
     }
   }
 
-  return { availability, connection, capture, notice, transcripts, connect, disconnect, enableDeskAudio, reset, toggleCommand };
+  function allowInterrupt() {
+    if (!link.current || !callerSpeaking) return;
+    link.current.allowInterrupt();
+    setInterruptAllowed(true);
+  }
+
+  return {
+    availability, connection, capture, notice, transcripts, callerDraft, callerSpeaking, interruptAllowed,
+    allowInterrupt, connect, disconnect, enableDeskAudio, reset, toggleCommand,
+  };
 }
