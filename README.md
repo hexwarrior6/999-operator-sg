@@ -1,21 +1,34 @@
-# 999 Operator: Singapore
+<div align="center">
+  <h1>999 Operator: Singapore</h1>
+  <p>Answer the call. Find the incident. Send the right unit.</p>
+  <p>A voice-first emergency dispatch game set on a street map of Singapore.</p>
+  <p><a href="https://999-operator-sg.vercel.app/"><strong>Play in your browser</strong></a> · <a href="https://github.com/hexwarrior6/999-operator-sg/releases/tag/showcase">Introduction video</a> · <a href="#run-locally">Run locally</a></p>
+</div>
 
-**A real-time emergency dispatch simulation game set in Singapore.**
+![The deployed game with an incoming 995 call, the Singapore street map, and the fleet roster](docs/assets/live-voice-desk.png)
 
-An independent hackathon project in which players act as emergency dispatchers, receive simulated calls, identify incidents, establish locations and coordinate police, fire and medical units under time and resource constraints.
+## Play a shift
 
-## Gameplay
+You're on duty at the fictional **Straits Response Bureau**. Police calls come in on 999, fire and medical calls on 995. Ask callers what happened and where to send help. Confirm the location, dispatch an available crew, and watch it follow the road network while the next call comes in.
 
-- Singapore-inspired districts, roads and landmarks.
-- Simulated 999 police and 995 fire/medical call queues in a fictional unified control centre.
-- Resource dispatch, unit movement, response deadlines and shift scoring.
-- Live callers answer spoken questions and reveal details. The operator can answer, hold, hang up and dispatch by voice.
+1. Open the [live game](https://999-operator-sg.vercel.app/) and select **Start shift**. The desktop layout shows the incident desk, map and fleet together.
+2. Select **Speak command**, say “Answer next call”, then select **Send voice command**. You can also select **Answer call** on a ringing incident. Allow microphone access when prompted.
+3. Ask the caller where they are and what is happening. Once the location is confirmed, say “Dispatch F-06” or “Send an ambulance to the scene”. Each command sends one unit. You can also select a unit and dispatch it from the panel.
+4. Follow the units on the map and review the score for each incident at the end of the shift.
 
-## Development status
+The first shift covers a housing-block fire in **Toa Payoh**, a medical call at a station in **Tampines**, and a disturbance at a hawker centre in **Jurong East**. A crew that's already on the road may be unavailable for the next call.
 
-The first playable shift includes three fictional incidents on an interactive Singapore street map. The Straits Response Bureau name and emblem are fictional. Live voice is enabled when ElevenLabs is configured. The shift also supports scripted practice without provider credentials.
+![A confirmed Toa Payoh incident with fire and ambulance route lines and the fleet assignment panel](docs/assets/gameplay-dispatch.png)
 
-## Getting started
+*Gameplay captured in a local scripted shift. The hosted build also supports live callers and spoken dispatch commands.*
+
+## Introduction video
+
+[<img src="docs/assets/intro-thumbnail.jpg" width="640" alt="Watch the 999 Operator Singapore introduction">](https://github.com/hexwarrior6/999-operator-sg/releases/tag/showcase)
+
+The three-minute introduction follows all three calls and shows how a spoken instruction becomes a dispatch. It combines a dramatized voice interface with gameplay footage. [Download the MP4 (3:01).](https://github.com/hexwarrior6/999-operator-sg/releases/download/showcase/999-operator-singapore-full-intro.mp4)
+
+## Run locally
 
 Requires Node.js 22 or later and npm.
 
@@ -24,36 +37,29 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3000 and select **Start shift**. Answer each call and ask for the location. Select an available unit, then right-click the incident marker to send it or use the on-screen dispatch button. Drag to pan the map and use the mouse wheel or map controls to zoom. On narrow screens, use the bottom controls to switch between the map, calls and units. Run `npm run typecheck` and `npm run build` before submitting changes.
+Open [localhost:3000](http://localhost:3000/) and select **Start shift**. Scripted training works without provider credentials. Answer calls using the on-screen prompts and dispatch from the fleet panel or by right-clicking a confirmed incident with a unit selected. Drag to pan, scroll to zoom, or use the map controls. On smaller screens, use the bottom controls to switch between the map, calls and units.
 
-## Live voice setup
+<details>
+<summary>Configure live voice on your own server</summary>
 
-1. Enable the **System prompt**, **First message**, and **Voice ID** overrides on the ElevenLabs Conversational Agent. Select PCM 16 kHz or μ-law 8 kHz and include `agent_chat_response_part` among its client events for streaming captions.
-2. Add an agent **Client** tool named `record_fact`. Give it a required string parameter named `fact_id`, described as the exact ID of a fact the caller just told the operator. Enable the tool's response so the console can acknowledge whether it recorded the fact.
-3. Set `ELEVENLABS_API_KEY` and `ELEVENLABS_AGENT_ID` in `.env.local` on the Next.js server, then restart the game. The key needs access to conversational agents and Scribe speech-to-text.
-4. Open the game over localhost or HTTPS. In **Call desk**, select **Speak command**, say “Answer next call”, then select **Send voice command**. The caller speaks over the live connection. Ask “Where exactly are you?” and wait for the location to be confirmed. Say “Dispatch F-06” or “Send an ambulance to the scene”. Use “Hold the call” or “Hang up” to stop the live line.
+1. On your ElevenLabs Conversational Agent, enable **System prompt**, **First message**, and **Voice ID** overrides. Use PCM 16 kHz or μ-law 8 kHz for the live audio formats and include the `agent_chat_response_part` client event for streaming captions.
+2. Add a **Client** tool named `record_fact` with a required string parameter named `fact_id`. Describe it as the exact ID of a fact the caller has just disclosed, and enable the tool response.
+3. Copy [.env.example](.env.example) to `.env.local` and set `ELEVENLABS_API_KEY` and `ELEVENLABS_AGENT_ID`. The key needs access to conversational agents and speech-to-text. Restart the Next.js server and use localhost or HTTPS.
+4. During a live call, use **Interrupt caller** when you need to speak while the caller is talking. Say “Hold the call” to put it on hold or “Hang up” to end the line.
 
-The voice shift starts at 0.5× so there is time for spoken responses. Each dispatch command sends one available unit. A named unit uses its ID, and a vehicle type selects the nearest available match. Audio is sent to ElevenLabs. The console displays both sides of the conversation and keeps the transcript only for the current shift. Use the Next.js server for this mode. Caller Lab remains available separately for comparing ElevenLabs and InWorld voices.
+Voice mode sends microphone audio to ElevenLabs and keeps the transcript in the console for the current shift. The simulation starts at 0.5× in voice mode to allow time for conversation.
 
-While the caller is speaking, the microphone is protected from playback echo and background noise. Select **Interrupt caller** to open the microphone and speak over the caller deliberately.
+</details>
 
-## Stack
+## Under the hood
 
-Next.js, React and TypeScript. A TypeScript simulation and React reducer run the shift in the browser. MapLibre GL JS renders a bundled [Singapore road map](public/map/NOTICE.md) with a custom night style. The map and dispatch paths load from the app, with no external map or routing requests during play. Vehicles follow the bundled road paths using the simulation's game clock. The first shift requires no database or API credentials.
+Next.js and React host the dispatch desk. A TypeScript simulation tracks what callers have disclosed, which units are available, travel time and scoring. MapLibre renders the bundled street map and vehicle routes. Scripted training runs in the browser, and the Next.js voice endpoint connects the live mode to ElevenLabs.
 
-## Planned deployment
+| Resource | What it covers |
+| --- | --- |
+| [Game design](docs/GAME_DESIGN.md) | Call scenarios, dispatch rules and scoring |
+| [Architecture](docs/ARCHITECTURE.md) | Simulation, interface and provider boundaries |
+| [Roadmap](docs/ROADMAP.md) | Prototype milestones |
+| [Map attribution](public/map/NOTICE.md) | OpenStreetMap, OpenMapTiles and bundled map data |
 
-- **Vercel** can use the standard Next.js build with the server-side voice route.
-- **ChatGPT Sites** will use a Next.js static export (`out/`) for the first playable build. Enable static export only for the Sites build. If the Sites version later needs AI or voice APIs, it can call a shared HTTPS backend, with provider keys kept server-side.
-
-## Documentation
-
-- [Game design](docs/GAME_DESIGN.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Roadmap](docs/ROADMAP.md)
-
-## Disclaimer
-
-This independent fictional simulation was created for a hackathon. It is not affiliated with or endorsed by the developers or publishers of 911 Operator, the Singapore Government, SPF or SCDF. It does not connect to emergency services and must not be used for actual emergencies. All callers, incidents and responses are fictional. The unified dispatch centre is a gameplay abstraction, not an official operational model.
-
-No commercial release is planned. Third-party software and map data remain subject to their respective licences.
+This is an independent hackathon project. The bureau, callers and incidents are fictional. The game is unaffiliated with the Singapore emergency services and the 911 Operator series. Use real emergency channels for real incidents.
