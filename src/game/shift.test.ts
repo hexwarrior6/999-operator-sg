@@ -1,8 +1,9 @@
 import { deepStrictEqual, equal, notDeepStrictEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { knownResponse } from './intake';
 import { roadView } from '../app/road-display';
 import { roadAnchor } from './roads';
-import { createShift, reduceShift, type Shift } from './shift';
+import { createShift, reduceShift, scenarioFor, type Shift } from './shift';
 
 function tick(shift: Shift, seconds = 1) {
   for (let index = 0; index < seconds; index++) shift = reduceShift(shift, { type: 'tick' });
@@ -17,8 +18,27 @@ function vehicle(shift: Shift, id = 'F-06') {
 
 function locateFire(shift: Shift) {
   const answered = reduceShift(shift, { type: 'answer', id: 'F-101' });
-  return reduceShift(answered, { type: 'ask', id: 'F-101', question: 'location' });
+  return ['area', 'landmark', 'location'].reduce((state, question) =>
+    reduceShift(state, { type: 'ask', id: 'F-101', question }), answered);
 }
+
+test('location and service needs emerge independently as the caller discloses facts', () => {
+  const started = reduceShift(createShift(), { type: 'start' });
+  let shift = reduceShift(started, { type: 'answer', id: 'F-101' });
+  const ask = (question: string) => reduceShift(shift, { type: 'ask', id: 'F-101', question });
+  equal(ask('location'), shift);
+  shift = ask('breathing');
+  deepStrictEqual(knownResponse(scenarioFor('F-101'), shift.incidents[0].answers), ['ambulance']);
+  shift = ask('area');
+  equal(shift.incidents[0].located, false);
+  equal(ask('location'), shift);
+  shift = ask('landmark');
+  equal(shift.incidents[0].located, false);
+  shift = ask('location');
+  equal(shift.incidents[0].located, true);
+  shift = ask('smoke');
+  deepStrictEqual(knownResponse(scenarioFor('F-101'), shift.incidents[0].answers), ['fire', 'ambulance']);
+});
 
 test('all fleet markers move on patrol after the shift starts and pause with the game clock', () => {
   const started = reduceShift(createShift(), { type: 'start' });

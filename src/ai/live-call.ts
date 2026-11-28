@@ -1,3 +1,6 @@
+import { scenarios } from '../data/shift-one';
+import { heardLocation, isLocationClue } from '../game/intake';
+import { createCallerCaptions } from './caller-captions';
 import { RECORD_FACT_TOOL } from './caller-context';
 import { audioFormat, decodeOutput, encodeInput } from './voice-audio';
 
@@ -34,7 +37,7 @@ export async function voiceRequest<T>(body: BodyInit, signal: AbortSignal) {
   return data as T;
 }
 
-type CallConfig = { signedUrl: string; prompt: string; firstMessage: string; factIds: string[]; voiceId: string };
+type CallConfig = { signedUrl: string; prompt: string; firstMessage: string; factIds: string[]; factPrerequisites?: Record<string, string>; voiceId: string };
 export function authorizeLiveCall(incidentId: string, resuming: boolean, signal: AbortSignal) {
   return voiceRequest<CallConfig>(JSON.stringify({ incidentId, resuming }), signal);
 }
@@ -45,13 +48,26 @@ type CallCallbacks = {
   transcript(speaker: Speaker, text: string): void;
   callerDraft?(text: string): void;
   callerSpeaking?(speaking: boolean): void;
+  radioActive?(): boolean;
   learn(factId: string): void;
   failed(message: string): void;
 };
 
+function callerSpeech(text: unknown, streaming = false) {
+  if (typeof text !== 'string') return '';
+  const spoken = text.replace(/[`]*\b(?:functions\s*\.\s*)?record_fact\s*\([^)]*(?:\)[`]*|$)/gi, '')
+    .replace(/\[[^\]\n]*(?:\]|$)\s*/g, '');
+  // A tool name can arrive in pieces across multiple caption events.
+  return streaming
+    ? spoken.replace(/[`]*\b(?:functions(?:\s*\.\s*\w*)?|record_fact)\s*$/i, '')
+    : spoken.replace(/[`]*\b(?:functions\s*\.\s*)?record_fact[`]*\s*$/i, '').trim();
+}
+
 export function openLiveCall(
   context: AudioContext, incidentId: string, resuming: boolean, events: CallCallbacks,
   preauthorized?: Promise<CallConfig>,
+  knownFacts: readonly string[] = [],
+  priorCallerSpeech: readonly string[] = [],
 ) {
   const abort = new AbortController();
   const playback = new Set<AudioBufferSourceNode>();
@@ -64,10 +80,17 @@ export function openLiveCall(
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let echoUntil = 0;
   let speaking = false;
+  let speakingRelease: ReturnType<typeof setTimeout> | undefined;
   let interruptionAllowed = false;
   let draft = '';
   let responseId: string | undefined;
+  let sendQuestion = (_text: string) => false;
   const quietFrames = new Float32Array(Math.round(context.sampleRate * 0.02));
+  const captions = createCallerCaptions(
+    text => events.callerDraft?.(text),
+    text => events.transcript('caller', text),
+    () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
 
   function setSpeaking(value: boolean) {
     if (speaking === value) return;
@@ -81,6 +104,7 @@ export function openLiveCall(
   }
 
   function stopAudio() {
+    clearTimeout(speakingRelease);
     for (const node of playback) {
       node.stop();
       node.disconnect();
@@ -95,6 +119,7 @@ export function openLiveCall(
     if (abort.signal.aborted) return;
     abort.abort();
     clearTimeout(timeout);
+    captions.next();
     if (socket && socket.readyState < WebSocket.CLOSING) socket.close();
     microphone?.getTracks().forEach(track => track.stop());
     microphoneNode?.disconnect();
@@ -124,17 +149,62 @@ export function openLiveCall(
       ]);
       if (abort.signal.aborted) return;
 
+      const disclosed = new Set(knownFacts.filter(id => info.factIds.includes(id)));
+      const scenario = scenarios.find(item => item.id === incidentId);
+      const heard = new Set<string>();
+      for (const text of priorCallerSpeech) {
+        if (scenario) for (const id of heardLocation(scenario, text)) heard.add(id);
+      }
+      const disclosedContext = disclosed.size
+        ? `\nThe caller already disclosed these facts earlier in this call: ${[...disclosed].join(', ')}.`
+        : '';
+      let locationClueRecorded = false;
+      let clickedQuestion: string | undefined;
+      let lastQuestionAt = 0;
+      const responsesThisTurn = new Set<string>();
+      const responseIdsThisTurn = new Set<string>();
+      const startOperatorTurn = (text: string) => {
+        captions.next();
+        draft = '';
+        responseId = undefined;
+        responsesThisTurn.clear();
+        responseIdsThisTurn.clear();
+        locationClueRecorded = false;
+        events.transcript('operator', text);
+      };
+      const learn = (id: string) => {
+        disclosed.add(id);
+        if (isLocationClue(id)) locationClueRecorded = true;
+        events.learn(id);
+      };
+      const recordHeardLocation = () => {
+        for (const id of ['area', 'landmark', 'location']) {
+          const prerequisite = info.factPrerequisites?.[id] ?? scenario?.questions.find(question => question.id === id)?.requires;
+          // The named scenario landmark also identifies its district.
+          if (info.factIds.includes(id) && !disclosed.has(id) && (heard.has(id) || (id === 'area' && heard.has('landmark')))
+            && (!prerequisite || disclosed.has(prerequisite))) learn(id);
+        }
+      };
       const connection = new WebSocket(info.signedUrl);
       socket = connection;
       timeout = setTimeout(() => fail(new Error('The live caller took too long to connect.')), 15_000);
       const send = (payload: object) => {
         if (connection.readyState === WebSocket.OPEN) connection.send(JSON.stringify(payload));
       };
+      sendQuestion = text => {
+        if (!worklet || connection.readyState !== WebSocket.OPEN || speaking || events.radioActive?.()
+          || (clickedQuestion && Date.now() - lastQuestionAt < 4000)) return false;
+        send({ type: 'user_message', text });
+        clickedQuestion = text;
+        lastQuestionAt = Date.now();
+        startOperatorTurn(text);
+        return true;
+      };
       connection.addEventListener('open', () => {
         send({
           type: 'conversation_initiation_client_data',
           conversation_config_override: {
-            agent: { first_message: info.firstMessage, prompt: { prompt: info.prompt } },
+            agent: { first_message: info.firstMessage, prompt: { prompt: info.prompt + disclosedContext } },
             ...(info.voiceId ? { tts: { voice_id: info.voiceId } } : {}),
           },
         });
@@ -155,7 +225,7 @@ export function openLiveCall(
               worklet = new AudioWorkletNode(context, 'voice-microphone', { channelCount: 1 });
               worklet.port.onmessage = ({ data: samples }: MessageEvent<Float32Array>) => {
                 if (connection.readyState === WebSocket.OPEN && connection.bufferedAmount < 256_000) {
-                  const input = micProtected() ? quietFrames : samples;
+                  const input = micProtected() || events.radioActive?.() ? quietFrames : samples;
                   send({ user_audio_chunk: encodeInput(input, context.sampleRate, inputFormat) });
                 }
               };
@@ -164,35 +234,65 @@ export function openLiveCall(
               events.connected();
               break;
             }
-            case 'user_transcript':
-              events.transcript('operator', message.user_transcription_event?.user_transcript);
+            case 'user_transcript': {
+              const text = message.user_transcription_event?.user_transcript;
+              if (typeof text !== 'string' || text.trim() === clickedQuestion) break;
+              clickedQuestion = undefined;
+              startOperatorTurn(text);
               break;
-            case 'agent_response':
+            }
+            case 'agent_response': {
+              const response = message.agent_response_event;
+              clickedQuestion = undefined;
+              const text = callerSpeech(response?.agent_response);
+              const key = text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+              const id = response?.response_id ?? responseId;
+              const repeat = responsesThisTurn.has(key) || (id && responseIdsThisTurn.has(id));
+              if (repeat) {
+                if (responseId) captions.next();
+              } else if (key) {
+                if (!responseId) captions.next();
+                responsesThisTurn.add(key);
+                if (id) responseIdsThisTurn.add(id);
+                captions.update(text, true);
+              } else if (responseId) {
+                captions.clear();
+              }
               draft = '';
               responseId = undefined;
-              events.transcript('caller', message.agent_response_event?.agent_response);
+              if (scenario) for (const id of heardLocation(scenario, text)) heard.add(id);
+              recordHeardLocation();
               break;
+            }
             case 'agent_chat_response_part': {
               const part = message.text_response_part;
               if (typeof part?.response_id !== 'string') break;
               if (part.type === 'start') {
+                if (responseIdsThisTurn.has(part.response_id) || part.response_id === responseId) break;
+                captions.next();
                 responseId = part.response_id;
                 draft = typeof part.text === 'string' ? part.text : '';
               } else if (part.type === 'delta' && part.response_id === responseId && typeof part.text === 'string') {
                 draft += part.text;
               } else break;
-              events.callerDraft?.(draft);
+              captions.update(callerSpeech(draft, true));
               break;
             }
             case 'client_tool_call': {
               const call = message.client_tool_call;
               if (typeof call?.tool_call_id !== 'string') break;
               const id = call.parameters?.fact_id;
-              const accepted = call.tool_name === RECORD_FACT_TOOL && typeof id === 'string' && info.factIds.includes(id);
-              if (accepted) events.learn(id);
+              const prerequisite = typeof id === 'string' ? info.factPrerequisites?.[id] : undefined;
+              const accepted = call.tool_name === RECORD_FACT_TOOL && typeof id === 'string' && info.factIds.includes(id)
+                && (!prerequisite || disclosed.has(prerequisite))
+                && (!locationClueRecorded || !isLocationClue(id) || disclosed.has(id));
+              if (accepted && !disclosed.has(id)) {
+                learn(id);
+                recordHeardLocation();
+              }
               send({
                 type: 'client_tool_result', tool_call_id: call.tool_call_id,
-                result: accepted ? 'Fact recorded.' : 'The requested fact or action is unavailable.',
+                result: accepted ? 'Recorded silently. Continue without repeating anything already spoken.' : 'Fact unavailable. Answer only the latest question.',
                 is_error: !accepted,
               });
               break;
@@ -212,11 +312,12 @@ export function openLiveCall(
               playbackAt = now + buffer.duration;
               echoUntil = playbackAt + 0.16;
               playback.add(node);
+              clearTimeout(speakingRelease);
               setSpeaking(true);
               node.onended = () => {
                 playback.delete(node);
                 node.disconnect();
-                if (!playback.size) setSpeaking(false);
+                if (!playback.size) speakingRelease = setTimeout(() => setSpeaking(false), 180);
               };
               break;
             }
@@ -224,7 +325,7 @@ export function openLiveCall(
               if (!micProtected()) {
                 draft = '';
                 responseId = undefined;
-                events.callerDraft?.('');
+                captions.next();
                 stopAudio();
               }
               break;
@@ -248,5 +349,5 @@ export function openLiveCall(
   }
 
   void connect();
-  return { close, allowInterrupt() { if (speaking) interruptionAllowed = true; } };
+  return { close, ask: (text: string) => sendQuestion(text), allowInterrupt() { if (speaking) interruptionAllowed = true; } };
 }

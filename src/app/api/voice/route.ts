@@ -33,10 +33,11 @@ export async function POST(request: Request) {
     if (type.startsWith('application/json')) {
       if (size > 4096) return json({ error: 'Invalid call request.' }, 413);
       const input = await request.json().catch(() => null);
+      const radio = input?.channel === 'radio';
       const scenario = scenarios.find(({ id }) => id === input?.incidentId);
-      if (!scenario) return json({ error: 'Unknown call.' }, 400);
+      if (!radio && !scenario) return json({ error: 'Unknown call.' }, 400);
       const url = new URL('/v1/convai/conversation/get-signed-url', providerOrigin);
-      url.searchParams.set('agent_id', credentials.agentId);
+      url.searchParams.set('agent_id', (radio && process.env.ELEVENLABS_RADIO_AGENT_ID?.trim()) || credentials.agentId);
       const response = await fetch(url, { headers, signal, cache: 'no-store' });
       if (!response.ok) return json({ error: 'ElevenLabs could not authorize the call. Check the API key and Agent ID.' }, 502);
       const data = await response.json();
@@ -44,7 +45,11 @@ export async function POST(request: Request) {
       if (signed.origin !== 'wss://api.elevenlabs.io' || signed.pathname !== '/v1/convai/conversation') {
         return json({ error: 'ElevenLabs returned an unexpected connection URL.' }, 502);
       }
-      return json({ signedUrl: signed.href, ...callerContext(scenario, input.resuming === true) });
+      if (!scenario || radio) return json({ signedUrl: signed.href });
+      return json({
+        signedUrl: signed.href,
+        ...callerContext(scenario, input.resuming === true, process.env.ELEVENLABS_EXPRESSIVE_MODE === 'true'),
+      });
     }
 
     if (type.startsWith('multipart/form-data')) {

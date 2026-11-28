@@ -1,3 +1,5 @@
+import { mapCoordinate } from '../game/geography';
+import { knownResponse } from '../game/intake';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { FeatureCollection, LineString } from 'geojson';
@@ -29,6 +31,15 @@ type MapHandle = { map: MapLibre; Marker: typeof LibreMarker };
 
 function resetCamera(map: MapLibre) {
   map.fitBounds(singapore, { padding: 28, animate: false });
+}
+
+function IncidentSymbol({ type }: { type: UnitType }) {
+  const paths: Record<UnitType, string> = {
+    fire: 'M13 2c1 5 5 6 5 12a6 6 0 0 1-12 0c0-3 2-5 4-7 0 3 1 4 2 4 2-3 2-6 1-9Z',
+    ambulance: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z',
+    police: 'M12 3c3 2 6 2 8 3v5c0 5-3 8-8 11-5-3-8-6-8-11V6c2-1 5-1 8-3Z',
+  };
+  return <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path fill="currentColor" d={paths[type]} /></svg>;
 }
 
 function GameMarker({ handle, position, kind, children }: {
@@ -81,8 +92,7 @@ export function SectorMap({ shift, selectedCase, selectedUnit, selectCase, selec
     shift.units.map(unit => ({ unit, view: roadView(unit, shift.time) }))
   ), [shift.units, shift.time]);
   const selectedStation = selectedStationId ? stations.get(selectedStationId) : undefined;
-  const activeIncidents = shift.incidents.filter(incident => incident.located && !isClosed(incident));
-  const target = activeIncidents.find(incident => incident.id === selectedCase);
+  const activeIncidents = shift.incidents.filter(incident => !isClosed(incident) && (incident.located || incident.answers.includes('area')));
 
   useEffect(() => {
     const container = viewport.current;
@@ -175,20 +185,31 @@ export function SectorMap({ shift, selectedCase, selectedUnit, selectCase, selec
           </button>
         </GameMarker>
       ))}
-      {handle && activeIncidents.map(incident => (
-        <GameMarker key={incident.id} handle={handle} position={roadAnchor(incident.id, scenarioFor(incident.id).location.position)} kind="incident">
-          <button type="button" className="map-pin incident-pin"
-            aria-label={`Select incident ${incident.id} on map`} aria-pressed={incident.id === selectedCase}
-            onClick={() => selectCase(incident.id)}
-            onContextMenu={event => {
-              if (!dispatchTo) return;
-              event.preventDefault();
-              dispatchTo(incident.id);
-            }}>
-            <span className="marker-badge" aria-hidden="true">!</span>
-          </button>
-        </GameMarker>
-      ))}
+      {handle && activeIncidents.map(incident => {
+        const scenario = scenarioFor(incident.id);
+        const services = knownResponse(scenario, incident.answers);
+        const position = incident.located ? roadAnchor(incident.id, scenario.location.position)
+          : mapCoordinate(scenario.searchArea.position);
+        const label = incident.located ? `Point ${scenario.point}` : scenario.searchArea.label;
+        return (
+          <GameMarker key={incident.id} handle={handle} position={position} kind="incident">
+            <button type="button" className="map-pin incident-pin"
+              data-approximate={!incident.located} data-response={services.length > 1 ? 'combined' : services[0]}
+              aria-label={`Select incident ${incident.id} on map: ${label}${services.length ? `, ${services.join(' and ')} needed` : ''}`}
+              aria-pressed={incident.id === selectedCase} onClick={() => selectCase(incident.id)}
+              onContextMenu={event => {
+                if (!dispatchTo || !incident.located) return;
+                event.preventDefault();
+                dispatchTo(incident.id);
+              }}>
+              <span className="marker-badge" aria-hidden="true">
+                {services.length ? services.map(type => <IncidentSymbol key={type} type={type} />) : incident.located ? '!' : '?'}
+              </span>
+              <small aria-hidden="true">{incident.located ? label : 'Approx. area'}</small>
+            </button>
+          </GameMarker>
+        );
+      })}
       {handle && status === 'ready' && selectedStation && (
         <div id="map-station-detail" className="map-notice station-detail" role="status">
           <span className={`station-detail-icon ${selectedStation.type}`}>
@@ -204,7 +225,7 @@ export function SectorMap({ shift, selectedCase, selectedUnit, selectCase, selec
       {status !== 'ready' && (
         <div className="map-notice" role="status">
           {status === 'loading' ? 'Loading Singapore street map…' : <>
-            <span>Street map unavailable. Use Calls and Units to continue.</span>
+            <span>Street map unavailable. Use Calls and Dispatch to continue.</span>
             <button className="button" type="button" onClick={retry}>Retry map</button>
           </>}
         </div>
@@ -214,12 +235,6 @@ export function SectorMap({ shift, selectedCase, selectedUnit, selectCase, selec
           <button className="button" type="button" onClick={() => handle.map.zoomIn()} aria-label="Zoom in">+</button>
           <button className="button" type="button" onClick={() => handle.map.zoomOut()} aria-label="Zoom out">−</button>
           <button className="button map-reset" type="button" onClick={() => resetCamera(handle.map)} aria-label="Reset map view">⌖</button>
-        </div>
-      )}
-      {target && dispatchTo && (
-        <div className="map-command">
-          <button className="button primary" type="button" onClick={() => dispatchTo(target.id)}>Send {selectedUnit} to {target.id}</button>
-          <small>Or right-click an incident marker</small>
         </div>
       )}
     </section>

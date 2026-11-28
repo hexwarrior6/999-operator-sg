@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { authorizeLiveCall, getMicrophone, openLiveCall, prepareLiveMicrophone, voiceEndpoint, voiceRequest, type Speaker } from '../ai/live-call';
 import { liftReceiver, ringPhone } from '../ai/phone-audio';
+import { callRadioAgent } from '../ai/radio-agent';
+import type { RadioContext, RadioOrder } from '../game/radio-orders';
 
 type Transcript = { speaker: Speaker; text: string };
-type LiveLink = { id: string; close(): void; allowInterrupt(): void };
+type LiveLink = { id: string; close(): void; ask(text: string): boolean; allowInterrupt(): void };
 type Recording = { stop(): void; cancel(): void };
 type VoiceOptions = {
   running: boolean;
   activeCallId?: string;
   waitingCallId?: string;
   onOperator(text: string, incidentId?: string): string | undefined;
+  getRadioContext(incidentId?: string, unitId?: string): RadioContext;
+  onRadioOrder(order: RadioOrder, text: string): { ok: boolean; message: string; afterReply?: () => void };
   onFact(incidentId: string, factId: string): void;
 };
 
@@ -20,8 +24,10 @@ export function useVoiceDesk(options: VoiceOptions) {
 
   const [availability, setAvailability] = useState<'checking' | 'available' | 'offline'>('checking');
   const [connection, setConnection] = useState<'idle' | 'connecting' | 'live'>('idle');
-  const [capture, setCapture] = useState<'idle' | 'starting' | 'recording' | 'transcribing'>('idle');
+  const [capture, setCapture] = useState<'idle' | 'starting' | 'recording' | 'transcribing' | 'radio'>('idle');
   const [notice, setNotice] = useState('');
+  const [radioNotice, setRadioNotice] = useState('');
+  const [radioSpoken, setRadioSpoken] = useState('');
   const [deskAudioReady, setDeskAudioReady] = useState(false);
   const [transcripts, setTranscripts] = useState<Record<string, Transcript[]>>({});
   const [callerDraft, setCallerDraft] = useState('');
@@ -30,6 +36,7 @@ export function useVoiceDesk(options: VoiceOptions) {
   const audio = useRef<AudioContext | undefined>(undefined);
   const link = useRef<LiveLink | undefined>(undefined);
   const command = useRef<Recording | undefined>(undefined);
+  const radioFollowup = useRef<{ operator: string; reply: string }[]>([]);
   const warmedCall = useRef<{
     id: string; abort(): void; request: ReturnType<typeof authorizeLiveCall>;
   } | undefined>(undefined);
@@ -101,6 +108,9 @@ export function useVoiceDesk(options: VoiceOptions) {
     command.current = undefined;
     setCapture('idle');
     setNotice('');
+    setRadioNotice('');
+    setRadioSpoken('');
+    radioFollowup.current = [];
     setTranscripts({});
   }
 
@@ -121,7 +131,7 @@ export function useVoiceDesk(options: VoiceOptions) {
     }
   }
 
-  function connect(incidentId: string, resuming: boolean) {
+  function connect(incidentId: string, resuming: boolean, knownFacts: readonly string[] = []) {
     if (availability !== 'available' || link.current?.id === incidentId) return;
     disconnect();
     command.current?.cancel();
@@ -140,7 +150,7 @@ export function useVoiceDesk(options: VoiceOptions) {
         if (fallback.signal.aborted) throw error;
         return authorizeLiveCall(incidentId, resuming, fallback.signal);
       });
-      const live: LiveLink = { id: incidentId, close() {}, allowInterrupt() {} };
+      const live: LiveLink = { id: incidentId, close() {}, ask: () => false, allowInterrupt() {} };
       link.current = live;
       setConnection('connecting');
       const socket = openLiveCall(context, incidentId, resuming, {
@@ -157,15 +167,20 @@ export function useVoiceDesk(options: VoiceOptions) {
           if (link.current !== live || latest.current.activeCallId !== incidentId) return;
           if (speaker === 'caller') setCallerDraft('');
           if (typeof text !== 'string' || !text.trim()) return;
-          setTranscripts(previous => ({
-            ...previous, [incidentId]: [...(previous[incidentId] ?? []), { speaker, text: text.trim() }],
-          }));
+          setTranscripts(previous => {
+            const history = previous[incidentId] ?? [];
+            const last = history.at(-1);
+            const line = text.trim();
+            if (last?.speaker === speaker && last.text === line) return previous;
+            return { ...previous, [incidentId]: [...history, { speaker, text: line }] };
+          });
           if (speaker === 'operator') {
             const result = latest.current.onOperator(text, incidentId);
             if (result) setNotice(result);
           }
         },
         callerDraft: text => { if (link.current === live) setCallerDraft(text); },
+        radioActive: () => Boolean(command.current),
         callerSpeaking: speaking => {
           if (link.current !== live) return;
           setCallerSpeaking(speaking);
@@ -174,25 +189,26 @@ export function useVoiceDesk(options: VoiceOptions) {
         learn: factId => {
           if (link.current === live && latest.current.activeCallId === incidentId) latest.current.onFact(incidentId, factId);
         },
-      }, authorization);
+      }, authorization, knownFacts, transcripts[incidentId]?.filter(line => line.speaker === 'caller').map(line => line.text));
       live.close = () => {
         socket.close();
         fallback.abort();
         warmed?.abort();
       };
       live.allowInterrupt = socket.allowInterrupt;
+      live.ask = socket.ask;
     } catch {
       disconnect();
       setNotice('This browser could not start live audio.');
     }
   }
 
-  async function toggleCommand() {
+  async function toggleCommand(incidentId?: string, unitId?: string) {
     if (capture === 'recording') {
       command.current?.stop();
       return;
     }
-    if (!running || command.current || link.current) return;
+    if (!running || command.current || connection === 'connecting' || callerSpeaking) return;
     const abort = new AbortController();
     let recorder: MediaRecorder | undefined;
     let stream: MediaStream | undefined;
@@ -218,7 +234,8 @@ export function useVoiceDesk(options: VoiceOptions) {
     };
     command.current = recording;
     stopRinging.current?.();
-    setNotice('');
+    setRadioNotice('');
+    setRadioSpoken('');
     setCapture('starting');
 
     function finish(message: string) {
@@ -226,7 +243,7 @@ export function useVoiceDesk(options: VoiceOptions) {
       if (command.current !== recording) return;
       command.current = undefined;
       setCapture('idle');
-      if (message) setNotice(message);
+      if (message) setRadioNotice(message);
     }
 
     try {
@@ -254,9 +271,20 @@ export function useVoiceDesk(options: VoiceOptions) {
           form.append('audio', audioFile, `command.${extension}`);
           const { text } = await voiceRequest<{ text: string }>(form, abort.signal);
           if (abort.signal.aborted) return;
-          // Release the recorder before a voice answer command opens a new live call.
-          finish('');
-          setNotice(text ? latest.current.onOperator(text) ?? `Heard “${text}”. Try “Answer call” or “Dispatch ambulance”.` : 'No speech was recognized.');
+          if (!text) return finish('Say again. I didn’t catch that.');
+          setRadioSpoken(text);
+          setCapture('radio');
+          let afterReply: (() => void) | undefined;
+          const turn = await callRadioAgent(prepareAudio(), text, latest.current.getRadioContext(incidentId, unitId), radioFollowup.current, order => {
+            const result = latest.current.onRadioOrder(order, text);
+            afterReply = result.afterReply;
+            return result;
+          }, abort.signal);
+          if (abort.signal.aborted) return;
+          radioFollowup.current = turn.needsFollowup
+            ? [...radioFollowup.current.slice(-2), { operator: text, reply: turn.reply }] : [];
+          finish(turn.reply);
+          afterReply?.();
         } catch (error) {
           finish(error instanceof Error ? error.message : 'Could not transcribe the command.');
         }
@@ -275,8 +303,12 @@ export function useVoiceDesk(options: VoiceOptions) {
     setInterruptAllowed(true);
   }
 
+  function ask(incidentId: string, text: string) {
+    if (running && link.current?.id === incidentId) link.current.ask(text);
+  }
+
   return {
-    availability, connection, capture, notice, transcripts, callerDraft, callerSpeaking, interruptAllowed,
-    allowInterrupt, connect, disconnect, enableDeskAudio, reset, toggleCommand,
+    availability, connection, capture, notice, radioNotice, radioSpoken, transcripts, callerDraft, callerSpeaking, interruptAllowed,
+    allowInterrupt, ask, connect, disconnect, enableDeskAudio, reset, toggleCommand,
   };
 }

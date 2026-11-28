@@ -1,4 +1,5 @@
 import { fleet, scenarios, type ShiftScenario } from '../data/shift-one';
+import { canLearn } from './intake';
 import { positionAt } from './geography';
 import { patrolRoute, roadAnchor, roadLength, roadRoute, splitPath, type Coordinate } from './roads';
 import type { CallStatus, IncidentStatus, Position, Unit, UnitType } from './types';
@@ -262,7 +263,7 @@ export function reduceShift(previous: Shift, command: Command): Shift {
       break;
     case 'ask': {
       const question = scenario.questions.find(item => item.id === command.question);
-      if (incident.call !== 'active' || !question || incident.answers.includes(question.id)) return previous;
+      if (incident.call !== 'active' || !question || !canLearn(question, incident.answers)) return previous;
       incident.answers.push(question.id);
       if (question.confirmsLocation) {
         incident.located = true;
@@ -275,7 +276,7 @@ export function reduceShift(previous: Shift, command: Command): Shift {
       const unit = state.units.find(item => item.id === command.unitId);
       if (!incident.located || unit?.status !== 'available') return previous;
       dispatchToIncident(unit, incident.id, scenario.location.position, state.time);
-      log(state, `${unit.id} dispatched to ${incident.id}`);
+      log(state, `${unit.id} en route to Point ${scenario.point} (${incident.id})`);
       updateIncidents(state);
       break;
     }

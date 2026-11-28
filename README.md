@@ -13,10 +13,12 @@
 
 You're on duty at the fictional **Straits Response Bureau**. Police calls come in on 999, fire and medical calls on 995. Ask callers what happened and where to send help. Confirm the location, dispatch an available crew, and watch it follow the road network while the next call comes in.
 
-1. Open the [live game](https://999-operator-sg.vercel.app/) and select **Start shift**. The incident desk and fleet float over the desktop map. On smaller screens, tap **Calls** or **Units** to open a panel.
-2. Select **Speak command**, say “Answer next call”, then select **Send voice command**. You can also select **Answer call** on a ringing incident. Allow microphone access when prompted.
-3. Ask the caller where they are and what is happening. Once the location is confirmed, say “Dispatch F-06” or “Send an ambulance to the scene”. Each command sends one unit. You can also select a unit and dispatch it from the panel.
-4. Follow the units on the map and review the score for each incident at the end of the shift.
+1. Open the [live game](https://999-operator-sg.vercel.app/) and select **Start shift**. On smaller screens, tap **Calls** or **Dispatch** to open a panel.
+2. Open a ringing incident in the **Call queue** and select **Answer call**. Allow microphone access when prompted. Use **Conversation** and **Notes** to switch views for that incident, or return to the queue to open another call.
+3. Say or select a suggested question, or ask in your own words. The **Dispatch radio** shows which location detail is still missing. Ask for the name on a sign and a meeting point. If the caller already mentioned either detail earlier, the desk can use it. Once the point is confirmed, choose a unit to see a sample order. Select **Speak on radio**, say “F-06, respond to Point A, Maple Court east lobby. Bring your fire crew,” then select **Transmit**. Each order sends one unit. You can also use the **Send** button.
+4. The marker shows the service needs you have learned. A split fire-and-medical marker means both services are needed. Follow the units on the map and review the score for each incident at the end of the shift.
+
+The radio agent interprets orders in your own words and sends a structured command to the simulation. If it asks where to go, you can reply with just the missing location. Crews also read back the destination and may ask which entrance to use. You can answer over the radio, select **Relay access**, or ask for the crew’s status or ETA.
 
 The first shift covers a housing-block fire in **Toa Payoh**, a medical call at a station in **Tampines**, and a disturbance at a hawker centre in **Jurong East**. A crew that's already on the road may be unavailable for the next call.
 
@@ -46,6 +48,10 @@ Open [localhost:3000](http://localhost:3000/) and select **Start shift**. Script
 2. Add a **Client** tool named `record_fact` with a required string parameter named `fact_id`. Describe it as the exact ID of a fact the caller has just disclosed, and enable the tool response.
 3. Copy [.env.example](.env.example) to `.env.local` and set `ELEVENLABS_API_KEY` and `ELEVENLABS_AGENT_ID`. The key needs access to conversational agents and speech-to-text. Restart the Next.js server and use localhost or HTTPS.
 4. During a live call, use **Interrupt caller** when you need to speak while the caller is talking. Say “Hold the call” to put it on hold or “Hang up” to end the line.
+
+The radio opens a separate session using the same ElevenLabs Agent by default. Optionally set `ELEVENLABS_RADIO_AGENT_ID` to use a different Agent with the same prompt, first-message and client-tool support. Keep the tool’s `fact_id` parameter an unrestricted string because the radio session uses it to carry a structured command.
+
+For emotional audio tags, set the Agent's TTS model to **Eleven v4 Turbo**, enable **Expressive mode**, and set `ELEVENLABS_EXPRESSIVE_MODE=true` in the app environment. The app also directs the caller's delivery through wording and pacing when tags are disabled.
 
 Voice mode sends microphone audio to ElevenLabs and keeps the transcript in the console for the current shift. The simulation starts at 0.5× in voice mode to allow time for conversation.
 
